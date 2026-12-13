@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { MapPin, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react'
+import { PlayCircle, Plus, RotateCcw, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
@@ -7,8 +7,10 @@ import { TimelineItem } from '../Timeline/TimelineItem'
 import { TransitionTimelineItem } from '../Timeline/TransitionTimelineItem'
 import { CheckpointCard } from '../Cards/CheckpointCard'
 import { TransitionCard } from '../Cards/TransitionCard'
+import { TemplateCards } from './TemplatePicker'
 import { POINT_TYPES } from '../../constants/themes'
-import { getRouteTimingInsights } from '../../utils/timeUtils'
+import { formatDuration, getRouteTimingInsights } from '../../utils/timeUtils'
+import { getConflictSuggestions } from '../../lib/conflictSuggestions'
 
 export function TimelineView() {
   const [dismissedConflict, setDismissedConflict] = useState(false)
@@ -19,12 +21,13 @@ export function TimelineView() {
     updateRoute,
     deleteRoute,
     deleteTrip,
+    createTripFromTemplate,
+    shiftTrip,
     toggleRouteLock,
     setPointType,
     setRouteColorTheme,
     checkTimeConflicts,
     collapsedRoutes,
-    toggleCollapseRoute,
   } = useTripStore()
   const { showConfirm } = useModalStore()
 
@@ -35,17 +38,30 @@ export function TimelineView() {
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col items-center justify-center py-16 px-6 text-center bg-white rounded-card border border-dashed border-ozon-line"
+        className="bg-white rounded-card border border-ozon-line p-5 sm:p-7 shadow-card"
       >
-        <div className="w-14 h-14 rounded-2xl bg-blue-50 text-ozon-accent flex items-center justify-center mb-4">
-          <MapPin size={26} />
+        <div className="flex flex-col items-center text-center mb-6">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-ozon-accent flex items-center justify-center mb-3">
+            <Sparkles size={24} />
+          </div>
+          <h3 className="text-lg font-bold text-ozon-text-primary mb-1.5">
+            Во сколько выйти из дома, чтобы успеть?
+          </h3>
+          <p className="text-sm text-ozon-text-secondary max-w-md">
+            Выберите готовый шаблон ниже — мы рассчитаем сборы, выход, ожидание транспорта и прибытие. Даты и адреса можно поменять в любой момент.
+          </p>
         </div>
-        <h3 className="text-base font-semibold text-ozon-text-primary mb-1.5">
-          Спланируйте первую поездку
-        </h3>
-        <p className="text-sm text-ozon-text-secondary max-w-sm">
-          Нажмите «Новая поездка», добавьте точки и выберите транспорт — приложение рассчитает время выезда или прибытия.
-        </p>
+
+        <TemplateCards onSelect={(templateId) => createTripFromTemplate(templateId)} />
+
+        <button
+          type="button"
+          onClick={() => createTripFromTemplate('airport-departure', { isDemo: true })}
+          className="mt-5 w-full flex items-center justify-center gap-2 py-3 rounded-inner bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+        >
+          <PlayCircle size={15} />
+          Посмотреть демо-маршрут на завтра с готовым расчётом
+        </button>
       </motion.div>
     )
   }
@@ -56,6 +72,8 @@ export function TimelineView() {
   const conflicts = checkTimeConflicts(activeTripId)
   const timingInsights = getRouteTimingInsights(routes)
   const hasDeadlineConflict = conflicts.some((id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict)
+  const direction = activeTrip.calcDirection || 'forward'
+  const suggestions = hasDeadlineConflict ? getConflictSuggestions(routes, timingInsights, direction) : null
 
   const handleResetTrip = () => {
     showConfirm(
@@ -76,11 +94,34 @@ export function TimelineView() {
           <TriangleAlert size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
             <strong className="block font-semibold mb-0.5">
-              {hasDeadlineConflict ? 'Не хватает времени до жёсткого дедлайна' : 'Обнаружен конфликт времени'}
+              {hasDeadlineConflict ? `К опозданию ведёт: ${suggestions?.conflictRouteName}` : 'Обнаружен конфликт времени'}
             </strong>
             {hasDeadlineConflict
-              ? 'Одна из остановок превышает допустимое время. Откройте отмеченную точку — там указаны максимум и перерасход.'
+              ? `Не хватает ${formatDuration(suggestions.shortfallMinutes)}. Можно исправить маршрут одним нажатием:`
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
+            {suggestions && (
+              <div className="flex gap-1.5 flex-wrap mt-2">
+                {suggestions.stayFix && (
+                  <button
+                    type="button"
+                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
+                  >
+                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
+                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 transition-colors"
+                >
+                  {direction === 'backward'
+                    ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
+                    : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
+                </button>
+              </div>
+            )}
           </div>
           <button type="button" onClick={() => setDismissedConflict(true)} className="text-amber-600 hover:text-amber-900">
             <X size={15} />
@@ -144,7 +185,6 @@ export function TimelineView() {
                       hasConflict={hasConflict}
                       timingInsight={timingInsight}
                       isCollapsed={isCollapsed}
-                      onToggleCollapse={() => toggleCollapseRoute(route.id)}
                     />
                   </div>
                 </div>
@@ -162,11 +202,11 @@ export function TimelineView() {
                         fromRoute={route}
                         toRoute={routes[index + 1]}
                         tripId={activeTripId}
+                        currency={activeTrip.currency || '₽'}
                         onUpdate={updateRoute}
                         isTravelDurationFixed={route.fixedField?.includes('travelDuration') || false}
                         isCollapsed={isCollapsed}
-                        onToggleCollapse={() => toggleCollapseRoute(route.id)}
-                      />
+                        />
                     </div>
                   </div>
                 )}

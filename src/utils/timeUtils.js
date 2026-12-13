@@ -450,6 +450,7 @@ export function getTripSummary(trip) {
   const totalMinutes = minutesBetween(ready, end)
   const travelMinutes = routes.slice(0, -1).reduce((sum, route) => sum + getTravelDurationMinutes(route), 0)
   const waitMinutes = routes.reduce((sum, route) => sum + getWaitMinutes(route), 0)
+  const totalCost = routes.reduce((sum, route) => sum + normalizeMinutes(route.cost, 0), 0)
 
   return {
     origin: first?.destination?.name || 'Точка старта',
@@ -466,6 +467,50 @@ export function getTripSummary(trip) {
     totalMinutes,
     travelMinutes,
     waitMinutes,
+    totalCost,
     hasSchedule: Boolean(ready && end && routes.length > 1),
   }
+}
+
+export function shiftTripSchedule(routes, offsetMinutes, direction = 'forward') {
+  const offset = Number(offsetMinutes) || 0
+  if (routes.length === 0 || !offset) return routes
+
+  const updated = routes.map((route) => ({
+    ...route,
+    dates: { ...route.dates },
+    fixedField: [...(route.fixedField || [])],
+  }))
+
+  if (direction === 'backward') {
+    const last = updated[updated.length - 1]
+    if (last.eventTime) {
+      const event = getEventDateTime(last)
+      if (!event) return routes
+      const shifted = toDateFields(addMinutes(event, offset))
+      last.eventDate = shifted.date
+      last.eventTime = shifted.time
+    } else {
+      const start = getRouteStart(last)
+      if (!start) return routes
+      setRouteDateTime(last, 'start', addMinutes(start, offset))
+      if (last.fixedField.includes('departure')) {
+        const end = getRouteEnd(last)
+        if (end) setRouteDateTime(last, 'end', addMinutes(end, offset))
+      }
+    }
+    return recalculateRoutes(updated, 'backward')
+  }
+
+  const first = updated[0]
+  const start = getRouteStart(first)
+  if (!start) return routes
+  setRouteDateTime(first, 'start', addMinutes(start, offset))
+  if (first.fixedField.includes('departure')) {
+    const end = getRouteEnd(first)
+    if (end) setRouteDateTime(first, 'end', addMinutes(end, offset))
+  } else if (first.pointType !== 'finish') {
+    setRouteDateTime(first, 'end', addMinutes(getRouteStart(first), first.stayDuration || 0))
+  }
+  return cascadeRecalculate(updated, 0)
 }

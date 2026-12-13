@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Lock, Unlock, Palette, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
+import { BUFFER_PRESETS } from '../../data/tripTemplates'
 import { formatDuration } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
 import { ColorPicker } from './ColorPicker'
@@ -24,7 +25,6 @@ export function CheckpointCard({
   onAddRouteAfter,
   hasConflict = false,
   isCollapsed = false,
-  onToggleCollapse = () => {},
   timingInsight = null,
 }) {
   const [isEditing, setIsEditing] = useState(false)
@@ -227,6 +227,30 @@ export function CheckpointCard({
                     : `До жёсткого дедлайна можно провести ${formatDuration(timingInsight.maxStayMinutes)} · запас ${formatDuration(remainingMinutes)}.`}
                 </p>
               )}
+              {!isStart && !isFinish && (
+                <div className="-mt-1.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] text-ozon-text-secondary">Буфер на пересадку:</span>
+                    {[5, 10, 15].map((extra) => (
+                      <button
+                        key={extra}
+                        type="button"
+                        onClick={() => setStayDuration(stayDuration + extra)}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white border border-ozon-line text-ozon-accent hover:border-ozon-accent transition-colors"
+                      >
+                        +{extra} мин
+                      </button>
+                    ))}
+                  </div>
+                  {stayDuration < 5 && (
+                    <p className="text-[11px] text-amber-600">
+                      {stayDuration === 0
+                        ? 'Пересадка без запаса: следующий участок начинается сразу после прибытия.'
+                        : `Короткая пересадка (${stayDuration} мин) — на стыковку может не хватить времени.`}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {isFinish && (
                 <div className="rounded-inner bg-blue-50/70 border border-blue-100 p-3 space-y-3">
@@ -253,6 +277,22 @@ export function CheckpointCard({
                     onChange={(value) => onUpdate(tripId, route.id, { preEventBufferMinutes: value })}
                     ariaLabel="Запас перед событием в минутах"
                   />
+                  <div className="flex gap-1.5 flex-wrap">
+                    {BUFFER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.minutes}
+                        type="button"
+                        onClick={() => onUpdate(tripId, route.id, { preEventBufferMinutes: preset.minutes })}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-medium border transition-colors ${
+                          (route.preEventBufferMinutes || 0) === preset.minutes
+                            ? 'bg-ozon-accent text-white border-ozon-accent'
+                            : 'bg-white text-ozon-text-secondary border-ozon-line hover:border-ozon-accent/50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

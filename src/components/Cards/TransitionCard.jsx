@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronDown, ChevronUp, Lock, Smile, Minus, Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Lock, Smile, Wallet, Minus, Plus } from 'lucide-react'
 import { TRANSPORT_TYPES, TRANSITION_EMOJIS } from '../../constants/themes'
 import { formatDuration, getHeadwayMinutes, normalizeTravelDuration } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
@@ -10,9 +10,9 @@ export function TransitionCard({
   toRoute,
   tripId,
   onUpdate,
+  currency = '₽',
   isTravelDurationFixed = false,
   isCollapsed = false,
-  onToggleCollapse = () => {},
 }) {
   const [isEditing, setIsEditing] = useState(false)
   const [showEmojis, setShowEmojis] = useState(false)
@@ -27,6 +27,17 @@ export function TransitionCard({
   const headwayMinutes = getHeadwayMinutes(fromRoute)
   const waitMinutes = getHeadwayMinutes(fromRoute) > 0 ? fromRoute.waitMinutes || 0 : 0
   const notes = fromRoute.details || ''
+
+  const scheduleExample = (() => {
+    if (!headwayMinutes) return ''
+    const [hours, minutes] = (fromRoute.scheduleAnchorTime || '00:00').split(':').map(Number)
+    const first = hours * 60 + minutes
+    const times = [0, 1, 2].map((step) => {
+      const total = (first + step * headwayMinutes) % 1440
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+    })
+    return times.join(', ')
+  })()
 
   const setDuration = (value) => {
     onUpdate(tripId, fromRoute.id, { travelDuration: Math.max(0, Math.round(value) || 0) })
@@ -50,6 +61,7 @@ export function TransitionCard({
           {fromRoute.dates.endTime || '--:--'} → {toRoute.dates.startTime || '--:--'}
           {headwayMinutes > 0 && ` · каждые ${headwayMinutes} мин`}
           {waitMinutes > 0 && ` · ждать ${waitMinutes} мин`}
+          {fromRoute.cost > 0 && ` · ${fromRoute.cost} ${currency}`}
         </span>
 
         <div className="ml-auto flex items-center gap-1">
@@ -111,7 +123,7 @@ export function TransitionCard({
                   ariaLabel="Интервал движения в минутах"
                 />
                 <div>
-                  <label className="ozon-label">Первый рейс / фаза расписания</label>
+                  <label className="ozon-label">Время первого отправления</label>
                   <input
                     type="time"
                     value={fromRoute.scheduleAnchorTime || '00:00'}
@@ -120,9 +132,24 @@ export function TransitionCard({
                   />
                   <p className="text-[11px] text-ozon-text-secondary mt-1.5">
                     {headwayMinutes > 0
-                      ? `Расчётное ожидание: ${waitMinutes} мин. Интервал 0 отключает расписание.`
-                      : 'Без расписания: транспорт отправляется сразу.'}
+                      ? `Отправления: ${scheduleExample}… · ожидание ${waitMinutes} мин. Интервал 0 отключает расписание.`
+                      : 'Без расписания: транспорт отправляется сразу после готовности.'}
                   </p>
+                </div>
+                <div>
+                  <label className="ozon-label">Стоимость переезда ({currency})</label>
+                  <div className="relative">
+                    <Wallet size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-ozon-text-secondary" />
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={fromRoute.cost || 0}
+                      onChange={(e) => onUpdate(tripId, fromRoute.id, { cost: Math.max(0, Number(e.target.value) || 0) })}
+                      className="ozon-input bg-white pl-8"
+                      placeholder="0"
+                    />
+                  </div>
                 </div>
               </div>
 

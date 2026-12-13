@@ -44,9 +44,13 @@
 - **Shared duration input:** Reuse `src/components/ui/DurationStepper.jsx` for minute-based stay, travel, headway, and buffer forms.
 - **Local worklog:** `WORKLOG.md` is intentionally gitignored; keep session notes there without committing it.
 - **Product roadmap:** Track planned features and technical priorities in `ROADMAP.md`; update it when completing a roadmap item.
+- **Trip factories & templates:** Create routes/trips only via `src/lib/tripFactory.js` (`createDefaultRoute`, `createDefaultTrip`, `instantiateTemplate`, `cloneTrip`). Static templates and buffer presets live in `src/data/tripTemplates.js`.
+- **Schedule shifts & summaries:** Use `shiftTripSchedule(routes, offsetMinutes, direction)` for delay/start shifts. `getTripSummary(trip)` expects a trip object (`{ routes }`), never a raw routes array.
+- **Export & conflict fixes:** Reuse `src/lib/exportUtils.js` (ICS with alarms, plain-text summary, file download) and `src/lib/conflictSuggestions.js` (stay-trim and anchor-shift suggestions) instead of duplicating formatting logic.
+- **PWA:** `public/manifest.webmanifest` and `public/sw.js` use the `/travel-planir/` scope; bump `CACHE_VERSION` in `sw.js` when changing cached app-shell assets.
 
 ## TypeScript & Code Style
 - The repository currently uses JavaScript/JSX (`.js`/`.jsx`) and does not yet have a TypeScript toolchain configured. Match surrounding JS/JSX conventions in existing files.
 - When TypeScript is introduced or migrated, use strict typing for component props, store state, and shared models (no `any`); place shared definitions in `src/types/`.
 - Write self-explanatory code with minimal comments; update stale comments and docstrings when behavior changes.
-- Note: `npm run lint` requires `eslint`, which is not yet installed in `devDependencies`; always run `npm run build` as the minimum verification gate.
+- Verification gates: run `npm run lint` (ESLint flat config in `eslint.config.js`; root legacy folders are excluded), `npm test` (Vitest), and `npm run build`.

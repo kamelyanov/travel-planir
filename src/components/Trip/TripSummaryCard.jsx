@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { format, parse } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { ArrowRight, Clock3, Flag, Play, RefreshCw, TriangleAlert } from 'lucide-react'
+import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
 import { formatDuration, getTripSummary } from '../../utils/timeUtils'
+import { copyTripSummary, exportTripToCalendar } from '../../lib/exportUtils'
+
+const CURRENCIES = ['₽', '$', '€', '₸', '¥']
 
 function formatShortDate(dateStr) {
   if (!dateStr) return ''
@@ -10,12 +13,21 @@ function formatShortDate(dateStr) {
   return format(parsed, 'd MMM', { locale: ru })
 }
 
-export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, onRecalculate }) {
+export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, onRecalculate, onShift, onCurrencyChange }) {
   const [isStuck, setIsStuck] = useState(false)
+  const [copied, setCopied] = useState(false)
   const sentinelRef = useRef(null)
   const summary = getTripSummary(trip)
   const isBackward = (trip.calcDirection || 'forward') === 'backward'
   const hasPreparation = summary.startTime !== summary.leaveTime
+
+  const handleCopy = async () => {
+    const ok = await copyTripSummary(trip)
+    if (ok) {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+  }
 
   useEffect(() => {
     const sentinel = sentinelRef.current
@@ -155,23 +167,88 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                   )}
                 </>
               )}
+              {summary.totalCost > 0 && (
+                <span className="inline-flex items-center gap-1 text-slate-200 font-medium mt-1 sm:mt-0 sm:ml-1">
+                  <Wallet size={12} className="text-emerald-300" />
+                  Бюджет: {summary.totalCost} {trip.currency || '₽'}
+                </span>
+              )}
             </p>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap print-hidden">
               {conflictsCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 bg-amber-400/10 px-2 py-1 rounded-lg">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 bg-amber-400/10 px-2 py-1 rounded-lg mr-1">
                   <TriangleAlert size={12} />
                   {conflictsCount} {conflictsCount === 1 ? 'конфликт' : 'конфликта'}
                 </span>
               )}
+              {summary.totalCost > 0 && onCurrencyChange && (
+                <select
+                  value={trip.currency || '₽'}
+                  onChange={(e) => onCurrencyChange(e.target.value)}
+                  className="px-1.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 border border-slate-700 text-slate-200 focus:outline-none"
+                  title="Валюта поездки"
+                  aria-label="Валюта поездки"
+                >
+                  {CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                title="Скопировать сводку маршрута в буфер обмена"
+              >
+                {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                {copied ? 'Скопировано' : 'Скопировать'}
+              </button>
+              <button
+                type="button"
+                onClick={() => exportTripToCalendar(trip)}
+                disabled={!summary.hasSchedule}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 transition-colors"
+                title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
+              >
+                <CalendarPlus size={12} />
+                В календарь
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                title="Распечатать маршрут или сохранить как PDF"
+              >
+                <Printer size={12} />
+                PDF
+              </button>
               <button
                 type="button"
                 onClick={onRecalculate}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
                 title="Пересчитать весь маршрут от закреплённой точки"
               >
                 <RefreshCw size={12} />
                 Пересчитать
               </button>
+            </div>
+          </div>
+        )}
+        {!isStuck && summary.hasSchedule && onShift && (
+          <div className="mt-3 flex items-center justify-between gap-2 flex-wrap rounded-inner bg-slate-800/60 border border-slate-800 px-3 py-2 print-hidden">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+              <AlarmClock size={12} className="text-slate-400" />
+              {isBackward ? 'Рейс или событие задержано:' : 'Выехали позже или раньше?'}
+            </span>
+            <div className="flex gap-1">
+              {(isBackward ? [15, 35, 60] : [5, 15, 30, -15]).map((offset) => (
+                <button
+                  key={offset}
+                  type="button"
+                  onClick={() => onShift(offset)}
+                  className="px-2 py-1 rounded-md text-[10px] font-semibold bg-slate-700/80 hover:bg-slate-600 text-slate-100 transition-colors"
+                >
+                  {offset > 0 ? `+${offset}` : offset} мин
+                </button>
+              ))}
             </div>
           </div>
         )}

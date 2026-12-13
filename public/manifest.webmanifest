@@ -1,0 +1,32 @@
+{
+  "name": "Travel Planner — Планировщик маршрутов",
+  "short_name": "Travel Planner",
+  "description": "Точный расчёт времени сборов, выезда и прибытия с учётом пересадок и расписаний",
+  "lang": "ru",
+  "start_url": "/travel-planir/",
+  "scope": "/travel-planir/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F7F9",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/travel-planir/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/travel-planir/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/travel-planir/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

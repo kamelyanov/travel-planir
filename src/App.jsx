@@ -6,7 +6,7 @@ import { TimelineView } from './components/Trip/TimelineView'
 import { ModalDialog } from './components/ui/ModalDialog'
 
 function App() {
-  const { trips, activeTripId, setTripDirection, recalculateTrip, checkTimeConflicts } = useTripStore()
+  const { trips, activeTripId, setTripDirection, recalculateTrip, shiftTrip, updateTripCurrency, checkTimeConflicts } = useTripStore()
   const activeTrip = trips.find((t) => t.id === activeTripId)
   const conflictsCount = activeTrip ? checkTimeConflicts(activeTrip.id).length : 0
 
@@ -43,6 +43,8 @@ function App() {
             conflictsCount={conflictsCount}
             onDirectionChange={(direction) => setTripDirection(activeTrip.id, direction)}
             onRecalculate={() => recalculateTrip(activeTrip.id)}
+            onShift={(minutes) => shiftTrip(activeTrip.id, minutes)}
+            onCurrencyChange={(currency) => updateTripCurrency(activeTrip.id, currency)}
           />
         )}
         <TimelineView />

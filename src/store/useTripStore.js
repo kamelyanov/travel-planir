@@ -1,12 +1,18 @@
 import { create } from 'zustand'
-import { nanoid } from 'nanoid'
 import { StorageService } from '../lib/storage'
+import {
+  createDefaultRoute,
+  createDefaultTrip,
+  cloneTrip,
+  instantiateTemplate,
+} from '../lib/tripFactory'
 import {
   calculateStayDuration,
   calculateDatesForNewRoute,
   cascadeRecalculate,
   cascadeRecalculateBackward,
   recalculateRoutes,
+  shiftTripSchedule,
   getTimeConflicts,
   applyRouteUpdates,
   normalizeTravelDuration,
@@ -38,51 +44,6 @@ function updateActiveTrip(trips, tripId, updater) {
   return trips.map((trip) => (trip.id === tripId ? updater(trip) : trip))
 }
 
-function createDefaultRoute(overrides = {}) {
-  return {
-    id: nanoid(),
-    destination: { name: '', address: '' },
-    dates: {
-      startDate: '',
-      endDate: '',
-      startTime: '',
-      endTime: '',
-    },
-    travelDuration: 60,
-    headwayMinutes: 0,
-    scheduleAnchorTime: '00:00',
-    waitMinutes: 0,
-    preEventBufferMinutes: 0,
-    eventDate: '',
-    eventTime: '',
-    stayDuration: 60,
-    notes: '',
-    details: '',
-    status: 'draft',
-    priority: 'medium',
-    pointType: POINT_TYPES.normal,
-    isFixedTime: false,
-    fixedField: [],
-    isLocked: false,
-    isNew: false,
-    colorTheme: 'white',
-    transportType: 'walking',
-    creationOrder: Date.now(),
-    ...overrides,
-  }
-}
-
-function createDefaultTrip(overrides = {}) {
-  return {
-    id: nanoid(),
-    title: '',
-    routes: [],
-    calcDirection: 'forward',
-    createdAt: new Date().toISOString(),
-    ...overrides,
-  }
-}
-
 export const useTripStore = create((set, get) => ({
   trips: tripsData,
   activeTripId: tripsData.length > 0 ? tripsData[0].id : null,
@@ -107,6 +68,22 @@ export const useTripStore = create((set, get) => ({
     return newTrip
   },
 
+  createTripFromTemplate: (templateId, options = {}) => {
+    const { trips } = get()
+    const newTrip = instantiateTemplate(templateId, options)
+    set({ ...persistTrips([...trips, newTrip], newTrip.id) })
+    return newTrip
+  },
+
+  duplicateTrip: (tripId) => {
+    const { trips } = get()
+    const source = trips.find((t) => t.id === tripId)
+    if (!source) return null
+    const copy = cloneTrip(source)
+    set({ ...persistTrips([...trips, copy], copy.id) })
+    return copy
+  },
+
   deleteTrip: (tripId) => {
     const { trips, activeTripId } = get()
     const updatedTrips = trips.filter((t) => t.id !== tripId)
@@ -127,6 +104,12 @@ export const useTripStore = create((set, get) => ({
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },
 
+  updateTripCurrency: (tripId, currency) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({ ...trip, currency }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
   setTripDirection: (tripId, direction) => {
     const { trips, activeTripId } = get()
     const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
@@ -142,6 +125,15 @@ export const useTripStore = create((set, get) => ({
     const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
       ...trip,
       routes: recalculateRoutes(trip.routes, trip.calcDirection || 'forward'),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  shiftTrip: (tripId, offsetMinutes) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...trip,
+      routes: shiftTripSchedule(trip.routes, offsetMinutes, trip.calcDirection || 'forward'),
     }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },

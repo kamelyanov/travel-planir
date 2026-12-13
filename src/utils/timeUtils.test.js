@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { createDefaultRoute, instantiateTemplate } from '../lib/tripFactory'
+import {
+  createDateTime,
+  getRouteTimingInsights,
+  getTripSummary,
+  normalizeTravelDuration,
+  shiftTripSchedule,
+  snapToSchedule,
+} from './timeUtils'
+
+describe('timeUtils scheduling and cascades', () => {
+  it('calculates backward airport route with preparation, buffer and 20-min headway', () => {
+    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const summary = getTripSummary(trip)
+
+    expect(summary.eventTime).toBe('12:00')
+    expect(summary.arrivalBufferMinutes).toBe(90)
+    expect(summary.startTime).toBe('09:05')
+    expect(summary.leaveTime).toBe('09:25')
+    expect(summary.endTime).toBe('10:30')
+    expect(summary.totalMinutes).toBe(85)
+    expect(summary.waitMinutes).toBe(0)
+  })
+
+  it('shifts backward schedule when the flight is delayed by 35 minutes', () => {
+    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const shifted = shiftTripSchedule(trip.routes, 35, 'backward')
+    const summary = getTripSummary({ ...trip, routes: shifted })
+
+    expect(summary.eventTime).toBe('12:35')
+    expect(summary.startTime).toBe('09:45')
+    expect(summary.leaveTime).toBe('10:05')
+    expect(summary.endTime).toBe('11:05')
+  })
+
+  it('shifts forward start later and recalculates arrival across midnight', () => {
+    const routes = [
+      createDefaultRoute({
+        pointType: 'start',
+        stayDuration: 10,
+        transportType: 'train',
+        travelDuration: 60,
+        headwayMinutes: 20,
+        scheduleAnchorTime: '00:00',
+        dates: { startDate: '2026-12-13', startTime: '22:40', endDate: '2026-12-13', endTime: '22:50' },
+      }),
+      createDefaultRoute({
+        pointType: 'finish',
+        dates: { startDate: '2026-12-13', startTime: '23:50', endDate: '2026-12-13', endTime: '23:50' },
+      }),
+    ]
+    const shifted = shiftTripSchedule(routes, 30, 'forward')
+    const summary = getTripSummary({ routes: shifted })
+
+    expect(summary.startTime).toBe('23:10')
+    expect(summary.leaveTime).toBe('23:20')
+    expect(summary.endDate).toBe('2026-12-14')
+    expect(summary.endTime).toBe('00:20')
+  })
+
+  it('returns deadline slack, maximum stay and shortfall for fixed checkpoints', () => {
+    const routes = [
+      createDefaultRoute({
+        pointType: 'normal',
+        stayDuration: 45,
+        travelDuration: 60,
+        dates: { startDate: '2026-12-13', startTime: '18:00', endDate: '2026-12-13', endTime: '18:45' },
+      }),
+      createDefaultRoute({
+        pointType: 'finish',
+        stayDuration: 60,
+        fixedField: ['departure'],
+        dates: { startDate: '2026-12-13', startTime: '19:28', endDate: '2026-12-13', endTime: '20:28' },
+      }),
+    ]
+    const insights = getRouteTimingInsights(routes)
+    expect(insights[0].hasConflict).toBe(true)
+    expect(insights[0].maxStayMinutes).toBe(28)
+    expect(insights[0].slackMinutes).toBe(-17)
+  })
+
+  it('snaps times to schedule anchors in both directions and migrates legacy durations', () => {
+    const route = { headwayMinutes: 15, scheduleAnchorTime: '05:05' }
+    const base = createDateTime('2026-12-13', '10:10')
+    expect(snapToSchedule(route, base, 'forward').getHours()).toBe(10)
+    expect(snapToSchedule(route, base, 'forward').getMinutes()).toBe(20)
+    expect(snapToSchedule(route, base, 'backward').getMinutes()).toBe(5)
+    expect(normalizeTravelDuration({ hours: 1, minutes: 30 })).toBe(90)
+    expect(normalizeTravelDuration(0)).toBe(0)
+  })
+})

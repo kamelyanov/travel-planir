@@ -7,11 +7,9 @@ const STORAGE_KEY_COLLAPSED = 'travel_collapsed_routes'
 function normalizeTrip(trip) {
   return {
     calcDirection: 'forward',
+    currency: '₽',
     ...trip,
     routes: (trip.routes || []).map((route) => ({
-      destination: { name: '', address: '' },
-      dates: { startDate: '', startTime: '', endDate: '', endTime: '' },
-      fixedField: [],
       ...route,
       destination: { name: '', address: '', ...(route.destination || {}) },
       dates: { startDate: '', startTime: '', endDate: '', endTime: '', ...(route.dates || {}) },
@@ -23,6 +21,7 @@ function normalizeTrip(trip) {
       preEventBufferMinutes: normalizeMinutes(route.preEventBufferMinutes, 0),
       eventDate: route.eventDate || '',
       eventTime: route.eventTime || '',
+      cost: normalizeMinutes(route.cost, 0),
     })),
   }
 }
