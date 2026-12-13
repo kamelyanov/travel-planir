@@ -1,21 +1,17 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { MapPin, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
-import { AnimatePresence } from 'framer-motion'
-import { RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
-import { Timeline } from '../Timeline/Timeline'
 import { TimelineItem } from '../Timeline/TimelineItem'
 import { TransitionTimelineItem } from '../Timeline/TransitionTimelineItem'
 import { CheckpointCard } from '../Cards/CheckpointCard'
 import { TransitionCard } from '../Cards/TransitionCard'
 import { POINT_TYPES } from '../../constants/themes'
+import { getRouteTimingInsights } from '../../utils/timeUtils'
 
-/**
- * Основной виджет таймлайна с карточками
- */
 export function TimelineView() {
-  const [showWarning, setShowWarning] = useState(null)
-  
+  const [dismissedConflict, setDismissedConflict] = useState(false)
   const {
     trips,
     activeTripId,
@@ -32,55 +28,36 @@ export function TimelineView() {
   } = useTripStore()
   const { showConfirm } = useModalStore()
 
-  const activeTrip = trips.find(t => t.id === activeTripId)
-  
+  const activeTrip = trips.find((t) => t.id === activeTripId)
+
   if (!activeTrip) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <div className="text-6xl mb-4 opacity-30">🗺️</div>
-        <p className="text-ozon-text-secondary text-sm">
-          Нет точек маршрута. Создайте поездку, чтобы начать планирование.
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col items-center justify-center py-16 px-6 text-center bg-white rounded-card border border-dashed border-ozon-line"
+      >
+        <div className="w-14 h-14 rounded-2xl bg-blue-50 text-ozon-accent flex items-center justify-center mb-4">
+          <MapPin size={26} />
+        </div>
+        <h3 className="text-base font-semibold text-ozon-text-primary mb-1.5">
+          Спланируйте первую поездку
+        </h3>
+        <p className="text-sm text-ozon-text-secondary max-w-sm">
+          Нажмите «Новая поездка», добавьте точки и выберите транспорт — приложение рассчитает время выезда или прибытия.
         </p>
-      </div>
+      </motion.div>
     )
   }
 
   const routes = activeTrip.routes || []
-  const hasStartRoute = routes.some(r => r.pointType === POINT_TYPES.start)
-  const hasFinishRoute = routes.some(r => r.pointType === POINT_TYPES.finish)
+  const hasStartRoute = routes.some((r) => r.pointType === POINT_TYPES.start)
+  const hasFinishRoute = routes.some((r) => r.pointType === POINT_TYPES.finish)
   const conflicts = checkTimeConflicts(activeTripId)
-
-  const handleAddRoute = (refRouteId = null, position = 'after') => {
-    // Создаём новую точку с дефолтными значениями
-    addRoute(activeTripId, {}, refRouteId, position)
-  }
-
-  const handleUpdateRoute = (tripId, routeId, updates) => {
-    updateRoute(tripId, routeId, updates)
-  }
-
-  const handleDeleteRoute = (tripId, routeId) => {
-    deleteRoute(tripId, routeId)
-  }
-
-  const handleToggleLock = (tripId, routeId) => {
-    toggleRouteLock(tripId, routeId)
-  }
-
-  const handleStartRoute = (tripId, routeId) => {
-    setPointType(tripId, routeId, POINT_TYPES.start)
-  }
-
-  const handleFinishRoute = (tripId, routeId) => {
-    setPointType(tripId, routeId, POINT_TYPES.finish)
-  }
-
-  const handleColorThemeChange = (tripId, routeId, colorTheme) => {
-    setRouteColorTheme(tripId, routeId, colorTheme)
-  }
+  const timingInsights = getRouteTimingInsights(routes)
+  const hasDeadlineConflict = conflicts.some((id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict)
 
   const handleResetTrip = () => {
-    if (!activeTripId) return
     showConfirm(
       'Сбросить маршрут?',
       'Это действие нельзя отменить. Все точки маршрута будут удалены.',
@@ -88,149 +65,104 @@ export function TimelineView() {
     )
   }
 
-  const handlePointTypeChange = (tripId, routeId, pointType) => {
-    setPointType(tripId, routeId, pointType)
-  }
-
-  const handleAddRouteBefore = (tripId, refRouteId) => {
-    addRoute(tripId, {}, refRouteId, 'before')
-  }
-
-  const handleAddRouteAfter = (tripId, refRouteId) => {
-    addRoute(tripId, {}, refRouteId, 'after')
-  }
-
   return (
-    <div className="space-y-1.5">
-      {/* Предупреждение о конфликте */}
-      {showWarning && (
-        <div className="flex items-start gap-3 p-4 rounded-inner bg-ozon-card-red border border-ozon-badge-red">
-          <span className="text-xl">⚠️</span>
-          <div className="flex-1">
-            <strong className="block text-ozon-text-primary mb-1">
-              Внимание, вы не успеете в "{showWarning.routeName}"
-            </strong>
-            <p className="text-xs text-ozon-text-secondary">
-              Ожидаемое прибытие: {showWarning.expectedTime}
-            </p>
-            <p className="text-xs text-ozon-text-secondary">
-              Запланированное время: {showWarning.fixedTime}
-            </p>
-          </div>
-          <button
-            onClick={() => setShowWarning(null)}
-            className="text-ozon-text-secondary hover:text-ozon-text-primary"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Кнопка сброса маршрута */}
-      {routes.length > 0 && (
-        <button
-          onClick={handleResetTrip}
-          className="flex items-center gap-1 text-[11px] font-medium text-ozon-text-secondary hover:text-red-500 transition-colors ml-auto py-0.5"
+    <div className="space-y-3">
+      {conflicts.length > 0 && !dismissedConflict && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 p-4 rounded-inner bg-amber-50 border border-amber-200 text-amber-900"
         >
-          <RotateCcw size={12} />
-          Сбросить маршрут
-        </button>
+          <TriangleAlert size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
+          <div className="flex-1 text-xs leading-relaxed">
+            <strong className="block font-semibold mb-0.5">
+              {hasDeadlineConflict ? 'Не хватает времени до жёсткого дедлайна' : 'Обнаружен конфликт времени'}
+            </strong>
+            {hasDeadlineConflict
+              ? 'Одна из остановок превышает допустимое время. Откройте отмеченную точку — там указаны максимум и перерасход.'
+              : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
+          </div>
+          <button type="button" onClick={() => setDismissedConflict(true)} className="text-amber-600 hover:text-amber-900">
+            <X size={15} />
+          </button>
+        </motion.div>
       )}
 
-      {/* Таймлайн + карточки — единый layout строками */}
-      <div className="flex flex-col gap-0 relative">
-        <AnimatePresence>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-bold uppercase tracking-widest text-ozon-text-secondary">
+          Маршрут · {routes.length} {routes.length === 1 ? 'точка' : routes.length < 5 ? 'точки' : 'точек'}
+        </h2>
+        {routes.length > 0 && (
+          <button
+            type="button"
+            onClick={handleResetTrip}
+            className="flex items-center gap-1.5 text-[11px] font-medium text-ozon-text-secondary hover:text-red-600 transition-colors py-1"
+          >
+            <RotateCcw size={12} />
+            Сбросить
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-col relative">
+        <AnimatePresence initial={false}>
           {routes.map((route, index) => {
             const isFirst = index === 0
             const isLast = index === routes.length - 1
             const hasConflict = conflicts.includes(route.id)
             const isCollapsed = !!collapsedRoutes[route.id]
+            const timingInsight = timingInsights[index]
 
             return (
               <div key={`route-${route.id}`}>
-                {/* Строка: точка таймлайна + карточка */}
-                <div className="flex gap-2 items-stretch">
-                  {/* Левая колонка — точка таймлайна */}
-                  <div
-                    className="w-[48px] md:w-[60px] flex-shrink-0 flex flex-col items-center cursor-pointer hover:opacity-80 transition-opacity relative group"
-                    onClick={() => {
-                      const el = document.getElementById(`checkpoint-${route.id}`)
-                      if (el) {
-                        const headerOffset = 80
-                        const elPosition = el.getBoundingClientRect().top + window.scrollY - headerOffset
-                        window.scrollTo({ top: elPosition, behavior: 'smooth' })
-                      }
-                    }}
-                  >
+                <div className="flex gap-2.5 sm:gap-4 items-stretch">
+                  <div className="w-14 sm:w-20 flex-shrink-0 relative">
                     <TimelineItem
                       route={route}
                       isLast={isLast}
                       hasConflict={hasConflict}
                     />
-                    {/* Tooltip */}
-                    <div className="absolute right-full mr-2 top-8 px-2 py-1 bg-ozon-text-primary text-white text-[10px] font-medium rounded-button whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
-                      {route.destination.name || 'Без названия'}
-                    </div>
                   </div>
 
-                  {/* Правая колонка — карточка точки */}
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 pb-1">
                     <CheckpointCard
                       route={route}
                       tripId={activeTripId}
                       isFirst={isFirst}
                       isLast={isLast}
-                      routeCount={routes.length}
                       hasStartRoute={hasStartRoute}
                       hasFinishRoute={hasFinishRoute}
-                      onStartRoute={handleStartRoute}
-                      onFinishRoute={handleFinishRoute}
-                      onPointTypeChange={handlePointTypeChange}
-                      onAddRouteBefore={handleAddRouteBefore}
-                      onAddRouteAfter={handleAddRouteAfter}
-                      onDelete={handleDeleteRoute}
-                      onToggleLock={handleToggleLock}
-                      onUpdate={handleUpdateRoute}
-                      onColorThemeChange={handleColorThemeChange}
+                      onStartRoute={(tripId, routeId) => setPointType(tripId, routeId, POINT_TYPES.start)}
+                      onFinishRoute={(tripId, routeId) => setPointType(tripId, routeId, POINT_TYPES.finish)}
+                      onPointTypeChange={(tripId, routeId, pointType) => setPointType(tripId, routeId, pointType)}
+                      onAddRouteBefore={(tripId, refId) => addRoute(tripId, {}, refId, 'before')}
+                      onAddRouteAfter={(tripId, refId) => addRoute(tripId, {}, refId, 'after')}
+                      onDelete={deleteRoute}
+                      onToggleLock={toggleRouteLock}
+                      onUpdate={updateRoute}
+                      onColorThemeChange={setRouteColorTheme}
                       hasConflict={hasConflict}
+                      timingInsight={timingInsight}
                       isCollapsed={isCollapsed}
                       onToggleCollapse={() => toggleCollapseRoute(route.id)}
                     />
                   </div>
                 </div>
 
-                {/* Строка переезда (если не последняя точка) */}
                 {!isLast && (
-                  <div className="flex gap-2 items-center">
-                    {/* Левая колонка — кнопка + длительность (поверх линии из TimelineItem) */}
-                    <div className="w-[48px] md:w-[60px] flex-shrink-0 flex flex-col items-center">
-                      {/* Кнопка сворачивания/разворачивания */}
-                      <div
-                        className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-ozon-card-gray transition-colors cursor-pointer"
-                        onClick={() => toggleCollapseRoute(route.id)}
-                      >
-                        {isCollapsed ? (
-                          <ChevronDown size={14} className="text-ozon-text-secondary" />
-                        ) : (
-                          <ChevronUp size={14} className="text-ozon-text-secondary" />
-                        )}
-                      </div>
-
-                      {/* Длительность переезда — поверх линии */}
+                  <div className="flex gap-2.5 sm:gap-4 items-center">
+                    <div className="w-14 sm:w-20 flex-shrink-0 flex flex-col items-center">
                       <TransitionTimelineItem
                         transportType={route.transportType || 'walking'}
                         travelDuration={route.travelDuration}
-                        isLast={false}
                       />
                     </div>
-
-                    {/* Правая колонка — карточка переезда */}
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-0 py-0.5">
                       <TransitionCard
                         fromRoute={route}
                         toRoute={routes[index + 1]}
                         tripId={activeTripId}
-                        onUpdate={handleUpdateRoute}
+                        onUpdate={updateRoute}
                         isTravelDurationFixed={route.fixedField?.includes('travelDuration') || false}
                         isCollapsed={isCollapsed}
                         onToggleCollapse={() => toggleCollapseRoute(route.id)}
@@ -243,6 +175,15 @@ export function TimelineView() {
           })}
         </AnimatePresence>
       </div>
+
+      <button
+        type="button"
+        onClick={() => addRoute(activeTripId, { destination: { name: '' } })}
+        className="w-full mt-2 py-3.5 rounded-card border border-dashed border-ozon-dotBorder bg-white/50 text-sm font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-2"
+      >
+        <Plus size={16} />
+        Добавить точку в конец маршрута
+      </button>
     </div>
   )
 }

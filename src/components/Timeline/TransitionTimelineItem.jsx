@@ -1,27 +1,20 @@
 import { TRANSPORT_TYPES } from '../../constants/themes'
-import { formatDuration } from '../../utils/timeUtils'
+import { formatDuration, normalizeTravelDuration } from '../../utils/timeUtils'
 
-/**
- * Элемент таймлайна для переезда — только длительность
- * Линия теперь рендерится в TimelineItem
- */
-export function TransitionTimelineItem({
-  transportType = 'walking',
-  travelDuration = 0,
-  isLast = false,
-}) {
+export function TransitionTimelineItem({ transportType = 'walking', travelDuration = 0 }) {
   const transport = TRANSPORT_TYPES[transportType] || TRANSPORT_TYPES.walking
-  const duration = typeof travelDuration === 'number'
-    ? travelDuration
-    : (travelDuration.hours || 0) * 60 + (travelDuration.minutes || 0)
+  const duration = normalizeTravelDuration(travelDuration, 0)
+  const dashLine = `repeating-linear-gradient(to bottom, ${transport.color} 0, ${transport.color} 4px, transparent 4px, transparent 8px)`
 
   return (
-    <div className="flex flex-col items-center justify-center w-6 py-2">
-      {/* Длительность переезда */}
-      <div className="relative z-10 px-1 bg-ozon-background rounded">
-        <div className="text-xs text-ozon-text-secondary whitespace-nowrap">
-          {formatDuration(duration)}
-        </div>
+    <div className="flex flex-col items-center justify-center py-0.5 relative z-10 w-full">
+      <div className="w-0.5 h-2" style={{ backgroundImage: dashLine }} />
+      <div className="w-6 h-6 rounded-full bg-white border border-ozon-line shadow-sm flex items-center justify-center text-[11px]">
+        {transport.icon}
+      </div>
+      <div className="w-0.5 h-2" style={{ backgroundImage: dashLine }} />
+      <div className="text-[9px] font-semibold text-ozon-text-secondary tnum whitespace-nowrap">
+        {formatDuration(duration)}
       </div>
     </div>
   )

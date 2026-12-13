@@ -1,86 +1,54 @@
+import { Lock } from 'lucide-react'
 import { TimelineDot } from './TimelineDot'
-import { TimelineLine } from './TimelineLine'
-import { formatTime } from '../../utils/timeUtils'
-import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
+import { POINT_TYPES, TRANSPORT_TYPES } from '../../constants/themes'
 
-/**
- * Элемент таймлайна для точки маршрута
- */
-export function TimelineItem({
-  route,
-  isLast = false,
-  hasConflict = false,
-}) {
+export function TimelineItem({ route, isLast = false, hasConflict = false }) {
   const isStart = route.pointType === POINT_TYPES.start
   const isFinish = route.pointType === POINT_TYPES.finish
   const theme = hasConflict ? 'red' : (route.colorTheme || 'white')
-  const themeConfig = CARD_THEMES[theme] || CARD_THEMES.white
-
-  // Цвет линии зависит от типа транспорта следующего переезда
-  const TRANSPORT_LINE_COLORS = {
-    walking: '#8E8E93',
-    bus: '#FF9500',
-    tram: '#FF3B30',
-    train: '#5856D6',
-    metro: '#FF2D55',
-    taxi: '#FFCC00',
-    flight: '#007AFF',
-    car: '#34C759',
-  }
-  const lineColor = TRANSPORT_LINE_COLORS[route.transportType || 'walking'] || TRANSPORT_LINE_COLORS.walking
-
-  const arrivalTime = formatTime(
-    route.dates.startDate && route.dates.startTime
-      ? `${route.dates.startDate}T${route.dates.startTime}`
-      : route.dates.startTime
-  )
-
-  const departureTime = formatTime(
-    route.dates.endDate && route.dates.endTime
-      ? `${route.dates.endDate}T${route.dates.endTime}`
-      : route.dates.endTime
-  )
-
-  // Точка активна, если это первая или последняя точка
-  const isActive = isStart || isFinish
+  const transport = TRANSPORT_TYPES[route.transportType || 'walking'] || TRANSPORT_TYPES.walking
+  const primaryTime = isStart ? route.dates.endTime : route.dates.startTime
+  const secondaryTime = isStart
+    ? route.stayDuration > 0 ? `сборы с ${route.dates.startTime || '--:--'}` : null
+    : isFinish
+      ? route.eventTime ? `событие ${route.eventTime}` : null
+      : route.waitMinutes > 0 ? `ожидание ${route.waitMinutes} мин` : route.dates.endTime ? `до ${route.dates.endTime}` : null
 
   return (
-    <div className="flex flex-col items-center h-full">
-      {/* Точка — на уровне заголовка карточки */}
-      <div className="flex items-center py-2">
-        <TimelineDot
-          theme={theme}
-          isActive={isActive}
-          isLocked={route.isLocked}
-          size={isActive || route.isLocked ? 'lg' : 'sm'}
-        />
+    <div className="flex flex-col items-center h-full pt-4 relative group">
+      <div className="text-center mb-2 px-0.5">
+        <div className={`text-xs font-bold tnum leading-tight ${hasConflict ? 'text-red-600' : 'text-ozon-text-primary'}`}>
+          {primaryTime || '--:--'}
+        </div>
+        {secondaryTime && (
+          <div className="text-[10px] text-ozon-text-secondary tnum leading-tight mt-0.5">
+            {secondaryTime}
+          </div>
+        )}
       </div>
 
-      {/* Время прибытия */}
-      {!isStart && (
-        <div className="text-right mb-1">
-          <div className="text-xs text-ozon-text-secondary">
-            {arrivalTime}
-          </div>
-        </div>
-      )}
+      <div className="relative z-10 bg-ozon-bg py-1">
+        <TimelineDot
+          theme={theme}
+          isActive={isStart || isFinish}
+          isLocked={route.isLocked}
+          size={isStart || isFinish || route.isLocked ? 'lg' : 'sm'}
+        />
+        {route.isLocked && (
+          <Lock size={9} className="absolute -top-1 -right-3 text-ozon-text-secondary" />
+        )}
+      </div>
 
-      {/* Время отправления */}
-      {!isFinish && (
-        <div className="text-right mt-1">
-          <div className="text-[10px] text-ozon-text-secondary">
-            {departureTime}
-          </div>
-        </div>
-      )}
+      <div className="absolute right-full mr-1 top-12 px-2 py-1 bg-slate-900 text-white text-[10px] font-medium rounded-lg whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
+        {route.destination.name || 'Без названия'}
+      </div>
 
-      {/* Цветная пунктирная линия — растягивается до конца контейнера */}
       {!isLast && (
-        <div className="flex-1 w-0.5 min-h-0">
+        <div className="flex-1 w-0.5 min-h-[16px]">
           <div
             className="w-full h-full"
             style={{
-              backgroundImage: `repeating-linear-gradient(to bottom, ${lineColor} 0, ${lineColor} 4px, transparent 4px, transparent 8px)`,
+              backgroundImage: `repeating-linear-gradient(to bottom, ${transport.color} 0, ${transport.color} 4px, transparent 4px, transparent 8px)`,
             }}
           />
         </div>

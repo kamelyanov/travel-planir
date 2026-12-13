@@ -1,14 +1,12 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertTriangle, Check, X } from 'lucide-react'
+import { AlertTriangle, Info, X } from 'lucide-react'
 import { useModalStore } from '../../store/useModalStore'
 
-/**
- * Модальное окно подтверждения/предупреждения в стиле Ozon
- */
 export function ModalDialog() {
   const { modal, closeModal, confirm } = useModalStore()
 
   if (!modal) return null
+  const isConfirm = modal.type === 'confirm'
 
   return (
     <AnimatePresence>
@@ -17,66 +15,45 @@ export function ModalDialog() {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4"
-        style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)', backdropFilter: 'blur(4px)' }}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm"
         onClick={closeModal}
       >
         <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.97 }}
+          initial={{ opacity: 0, y: 16, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 10, scale: 0.97 }}
-          transition={{ duration: 0.2 }}
-          className="w-full max-w-sm rounded-card bg-white p-6 shadow-card"
+          exit={{ opacity: 0, y: 8, scale: 0.97 }}
+          transition={{ duration: 0.18 }}
+          className="w-full max-w-sm rounded-card bg-white p-6 shadow-hero border border-ozon-line"
           onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
         >
-          {/* Иконка */}
-          <div className="flex items-center gap-3 mb-3">
-            {modal.type === 'confirm' && (
-              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle size={20} className="text-red-500" />
-              </div>
-            )}
-            {modal.type === 'alert' && (
-              <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle size={20} className="text-amber-500" />
-              </div>
-            )}
-
-            <h3 className="text-base font-semibold text-ozon-text-primary leading-tight">
+          <div className="flex items-start gap-3 mb-3">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isConfirm ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-ozon-accent'}`}>
+              {isConfirm ? <AlertTriangle size={19} /> : <Info size={19} />}
+            </div>
+            <h3 className="text-base font-semibold text-ozon-text-primary leading-snug pt-1">
               {modal.title}
             </h3>
           </div>
 
-          {/* Текст */}
-          <p className="text-sm text-ozon-text-secondary leading-relaxed mb-5">
+          <p className="text-sm text-ozon-text-secondary leading-relaxed mb-6">
             {modal.message}
           </p>
 
-          {/* Кнопки */}
           <div className="flex gap-2">
-            {modal.type === 'confirm' ? (
+            {isConfirm ? (
               <>
-                <button
-                  onClick={closeModal}
-                  className="ozon-btn-secondary flex-1"
-                  style={{ backgroundColor: '#F5F5F7' }}
-                >
+                <button type="button" onClick={closeModal} className="ozon-btn-secondary flex-1">
                   Отмена
                 </button>
-                <button
-                  onClick={confirm}
-                  className="ozon-btn-primary flex-1"
-                  style={{ backgroundColor: '#ef4444' }}
-                >
-                  <Check size={16} />
+                <button type="button" onClick={confirm} className="ozon-btn-danger flex-1">
                   Удалить
                 </button>
               </>
             ) : (
-              <button
-                onClick={closeModal}
-                className="ozon-btn-primary flex-1"
-              >
+              <button type="button" onClick={closeModal} className="ozon-btn-primary flex-1">
+                <X size={15} />
                 Понятно
               </button>
             )}

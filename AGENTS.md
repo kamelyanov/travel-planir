@@ -1,0 +1,52 @@
+# Project Guidelines
+
+## Stack & Directory Rules
+- React 18 + Vite, Zustand for state management, Tailwind CSS for styling.
+- `src/components/`: Small, composable, single-responsibility UI components grouped by feature (`Cards/`, `Timeline/`, `Trip/`, `ui/`).
+- `src/sections/`: Page-level sections that compose components and connect store data.
+- `src/hooks/`: Reusable custom React hooks.
+- `src/lib/`: Shared pure helpers, utilities, and storage adapters.
+- `src/data/`: Static data, seed content, and configuration arrays/objects.
+- `src/types/`: Shared TypeScript interfaces and type definitions.
+- `src/store/`: Zustand stores (`useTripStore.js`, `useModalStore.js`).
+- `src/constants/` and `src/utils/`: Existing constants and utilities; place new shared helpers in `src/lib/` and static data in `src/data/`.
+- Root-level `controllers/`, `models/`, `services/`, `utils/`, and `views/` belong to the legacy architecture; do not extend them for new React features.
+
+## Mandatory Workflow (`WORKLOG.md`)
+1. Read `AGENTS.md` and `WORKLOG.md` completely before starting any task.
+2. Before editing code, add a dated entry (`## [YYYY-MM-DD] - Task Name`) to `WORKLOG.md` containing an **Execution Plan**: files to inspect, create, or modify, and existing logic to reuse.
+3. Scan `src/hooks/`, `src/lib/`, `src/components/`, and `src/types/` before creating anything new.
+4. Implement the change, then run `npm run lint` and `npm run build` before finishing or preparing a commit/push.
+5. Update the current `WORKLOG.md` entry with:
+   - **Completed Changes:** Exact files created/modified and what changed.
+   - **Architectural/DRY Notes:** Shared utilities, hooks, or components extracted or reused.
+   - **Next Steps / Open Issues:** Remaining work or unresolved concerns.
+6. Add any new project-wide conventions or reusable patterns established during the task to `AGENTS.md`.
+7. Work efficiently with minimal token, compute, and time usage without reducing quality: prefer targeted searches, reuse results, group independent checks, and run only relevant tests unless full end-to-end verification is necessary. When a task is becoming expensive, simplify the execution path before continuing.
+
+## DRY & Component Standards
+- Zero duplicate logic: never write two functions or hooks doing the same or similar work. Reuse existing helpers from `src/lib/` or `src/hooks/`, or extract shared logic into a parameterized helper/hook.
+- Reusable UI: pass variations via props and configuration objects rather than copying component files.
+- Data & UI separation: keep static data and large arrays in `src/data/` and shared interfaces in `src/types/`; never hardcode large data arrays inside UI components or sections.
+- Keep functions short, pure where possible, and strictly typed. Avoid speculative wrappers and over-engineering.
+- Preserve existing behavior, routes, and data contracts unless explicitly instructed otherwise.
+
+## Domain & UI Conventions
+- **Duration storage:** `travelDuration` and `stayDuration` are always integer minutes. Migrate any legacy `{ hours, minutes }` values at the storage boundary (`src/lib/storage.js`), never inside UI components.
+- **Calculation direction:** Each trip has `calcDirection` (`'forward'` — recalculate from the start departure; `'backward'` — recalculate from the finish arrival). Editing a route cascades only in the active direction via `cascadeRecalculate` / `cascadeRecalculateBackward`; full recalculation from the anchor uses `recalculateRoutes(routes, direction)`.
+- **Fixed fields:** `fixedField` (`arrival`, `departure`, `duration`, `travelDuration`) protects values from automatic cascades, but inputs remain editable so users can set deadlines directly. A fixed final departure must not be overwritten by backward recalculation.
+- **Deadline feasibility:** Use `getRouteTimingInsights(routes)` for slack, `maxStayMinutes`, and deadline conflicts against the next fixed checkpoint; `getTimeConflicts(routes)` combines these with chronological conflicts. Keep user durations visible and show the exact shortfall instead of silently clamping them.
+- **Transport styling:** Read transport icons, labels, `color`, and `gradient` from `TRANSPORT_TYPES` in `src/constants/themes.js` rather than redefining color maps in components.
+- **Time display:** Use the `.tnum` utility (tabular numerals) for clock times and minute inputs; use `ozon-label`, `ozon-input`, and `ozon-btn-*` classes from `src/index.css`.
+- **Sticky offsets:** The app header is fixed at `h-16` (64px, `z-30`). The route summary (`TripSummaryCard`) sticks at `top-[68px]` (`z-20`) and collapses via an `IntersectionObserver` sentinel with `rootMargin: '-69px 0px 0px 0px'`; keep these offsets in sync if the header height changes.
+- **Transit schedules:** `headwayMinutes` is an optional integer interval (`0` means immediate departure); `scheduleAnchorTime` defines its daily phase. `snapToSchedule(route, time, direction)` is the single rounding implementation, and derived `waitMinutes` belongs to the route whose outgoing transport is awaited.
+- **Endpoint timing:** Start `stayDuration` represents getting ready before leaving. Finish `eventTime` / `eventDate` plus `preEventBufferMinutes` define the deadline and required airport-style buffer; actual arrival remains in `dates.start*`. Use `getTripSummary().startTime` for preparation and `.leaveTime` for stepping out.
+- **Shared duration input:** Reuse `src/components/ui/DurationStepper.jsx` for minute-based stay, travel, headway, and buffer forms.
+- **Local worklog:** `WORKLOG.md` is intentionally gitignored; keep session notes there without committing it.
+- **Product roadmap:** Track planned features and technical priorities in `ROADMAP.md`; update it when completing a roadmap item.
+
+## TypeScript & Code Style
+- The repository currently uses JavaScript/JSX (`.js`/`.jsx`) and does not yet have a TypeScript toolchain configured. Match surrounding JS/JSX conventions in existing files.
+- When TypeScript is introduced or migrated, use strict typing for component props, store state, and shared models (no `any`); place shared definitions in `src/types/`.
+- Write self-explanatory code with minimal comments; update stale comments and docstrings when behavior changes.
+- Note: `npm run lint` requires `eslint`, which is not yet installed in `devDependencies`; always run `npm run build` as the minimum verification gate.

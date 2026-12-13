@@ -1,44 +1,57 @@
+import { Plane } from 'lucide-react'
 import { useTripStore } from './store/useTripStore'
 import { TripHeader } from './components/Trip/TripHeader'
+import { TripSummaryCard } from './components/Trip/TripSummaryCard'
 import { TimelineView } from './components/Trip/TimelineView'
 import { ModalDialog } from './components/ui/ModalDialog'
 
 function App() {
-  const { trips } = useTripStore()
+  const { trips, activeTripId, setTripDirection, recalculateTrip, checkTimeConflicts } = useTripStore()
+  const activeTrip = trips.find((t) => t.id === activeTripId)
+  const conflictsCount = activeTrip ? checkTimeConflicts(activeTrip.id).length : 0
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Модальное окно */}
+    <div className="min-h-screen bg-ozon-bg">
       <ModalDialog />
 
-      {/* Хедер */}
-      <header className="border-b border-ozon-line">
-        <div className="max-w-[600px] mx-auto px-4 py-2">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="text-xl">✈️🕐🚶⏱️</span>
-            <h1 className="text-lg font-bold text-ozon-text-primary">
-              Travel Planner
-            </h1>
+      <header className="sticky top-0 z-30 h-16 bg-ozon-bg/85 backdrop-blur-md border-b border-ozon-line/80">
+        <div className="max-w-3xl mx-auto px-4 h-full flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-ozon-accent text-white flex items-center justify-center shadow-sm">
+              <Plane size={18} />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold tracking-tight text-ozon-text-primary leading-tight">
+                Travel Planner
+              </h1>
+              <p className="text-[11px] text-ozon-text-secondary">
+                Точный расчёт времени выезда и прибытия
+              </p>
+            </div>
           </div>
-          <p className="text-[11px] text-ozon-text-secondary pl-8">
-            Планируйте маршрут, добавляя точки пребывания и переходы
-          </p>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-ozon-text-secondary bg-white border border-ozon-line px-2 py-1 rounded-lg">
+            v2.1
+          </span>
         </div>
       </header>
 
-      {/* Основной контент */}
-      <main className="max-w-[600px] mx-auto px-4 py-3">
+      <main className="max-w-3xl mx-auto px-4 py-5 sm:py-7">
         <TripHeader />
+        {activeTrip && (
+          <TripSummaryCard
+            trip={activeTrip}
+            conflictsCount={conflictsCount}
+            onDirectionChange={(direction) => setTripDirection(activeTrip.id, direction)}
+            onRecalculate={() => recalculateTrip(activeTrip.id)}
+          />
+        )}
         <TimelineView />
       </main>
 
-      {/* Футер */}
-      <footer className="border-t border-ozon-line mt-4">
-        <div className="max-w-[600px] mx-auto px-4 py-2 text-center">
-          <p className="text-[10px] text-ozon-text-secondary">
-            Travel Planner v2.0 • React + Tailwind CSS
-          </p>
-        </div>
+      <footer className="max-w-3xl mx-auto px-4 py-6 border-t border-ozon-line mt-4">
+        <p className="text-[11px] text-ozon-text-secondary text-center">
+          Travel Planner · Данные хранятся локально в вашем браузере · Планы развития — в ROADMAP.md
+        </p>
       </footer>
     </div>
   )

@@ -1,98 +1,86 @@
-/**
- * Цветовые темы карточек
- */
 export const CARD_THEMES = {
   gray: {
     name: 'Серый',
-    card: '#F5F5F7',
-    cardDark: '#E8E8EA',
-    notes: '#E8E8EA',
-    badge: '#D1D1D6',
-    dot: '#8E8E93',
+    card: '#F8FAFC',
+    cardDark: '#E2E8F0',
+    notes: '#F1F5F9',
+    badge: '#E2E8F0',
+    dot: '#64748B',
     description: 'Старт/Финиш',
   },
   white: {
     name: 'Белый',
     card: '#FFFFFF',
-    cardDark: '#F9F9FB',
-    notes: '#F9F9FB',
-    badge: '#F0F0F2',
-    dot: '#005BFF',
+    cardDark: '#F1F5F9',
+    notes: '#F8FAFC',
+    badge: '#F1F5F9',
+    dot: '#2563EB',
     description: 'Базовый',
   },
   green: {
     name: 'Зелёный',
-    card: '#E8F5E9',
-    cardDark: '#C8E6C9',
-    notes: '#C8E6C9',
-    badge: '#A5D6A7',
-    dot: '#4CAF50',
+    card: '#F0FDF4',
+    cardDark: '#BBF7D0',
+    notes: '#DCFCE7',
+    badge: '#BBF7D0',
+    dot: '#16A34A',
     description: 'Фиксировано',
   },
   blue: {
     name: 'Синий',
-    card: '#E3F2FD',
-    cardDark: '#BBDEFB',
-    notes: '#BBDEFB',
-    badge: '#90CAF9',
-    dot: '#2196F3',
+    card: '#EFF6FF',
+    cardDark: '#BFDBFE',
+    notes: '#DBEAFE',
+    badge: '#BFDBFE',
+    dot: '#2563EB',
     description: 'Отдых',
   },
   orange: {
     name: 'Оранжевый',
-    card: '#FFF3E0',
-    cardDark: '#FFE0B2',
-    notes: '#FFE0B2',
-    badge: '#FFCC80',
-    dot: '#FF9800',
+    card: '#FFF7ED',
+    cardDark: '#FED7AA',
+    notes: '#FFEDD5',
+    badge: '#FED7AA',
+    dot: '#EA580C',
     description: 'Еда',
   },
   pink: {
     name: 'Розовый',
-    card: '#FCE4EC',
-    cardDark: '#F8BBD9',
-    notes: '#F8BBD9',
-    badge: '#F48FB1',
-    dot: '#E91E63',
+    card: '#FDF2F8',
+    cardDark: '#FBCFE8',
+    notes: '#FCE7F3',
+    badge: '#FBCFE8',
+    dot: '#DB2777',
     description: 'Развлечения',
   },
   red: {
     name: 'Красный',
-    card: '#FFEBEE',
-    cardDark: '#FFCDD2',
-    notes: '#FFCDD2',
-    badge: '#EF9A9A',
-    dot: '#F44336',
+    card: '#FEF2F2',
+    cardDark: '#FECACA',
+    notes: '#FEE2E2',
+    badge: '#FECACA',
+    dot: '#DC2626',
     description: 'Тревога',
   },
 }
 
-/**
- * Типы транспорта
- */
 export const TRANSPORT_TYPES = {
-  walking: { icon: '🚶', name: 'Пешком' },
-  bus: { icon: '🚌', name: 'Автобус' },
-  tram: { icon: '🚋', name: 'Трамвай' },
-  train: { icon: '🚆', name: 'Поезд' },
-  metro: { icon: '🚇', name: 'Метро' },
-  taxi: { icon: '🚕', name: 'Такси' },
-  flight: { icon: '✈️', name: 'Самолёт' },
-  car: { icon: '🚗', name: 'Машина' },
+  walking: { icon: '🚶', name: 'Пешком', color: '#64748B', gradient: 'linear-gradient(180deg, #94A3B8 0%, #64748B 100%)' },
+  bus: { icon: '🚌', name: 'Автобус', color: '#EA580C', gradient: 'linear-gradient(180deg, #FB923C 0%, #EA580C 100%)' },
+  tram: { icon: '🚋', name: 'Трамвай', color: '#DC2626', gradient: 'linear-gradient(180deg, #F87171 0%, #DC2626 100%)' },
+  train: { icon: '🚆', name: 'Поезд', color: '#4F46E5', gradient: 'linear-gradient(180deg, #818CF8 0%, #4F46E5 100%)' },
+  metro: { icon: '🚇', name: 'Метро', color: '#E11D48', gradient: 'linear-gradient(180deg, #FB7185 0%, #E11D48 100%)' },
+  taxi: { icon: '🚕', name: 'Такси', color: '#CA8A04', gradient: 'linear-gradient(180deg, #FACC15 0%, #CA8A04 100%)' },
+  flight: { icon: '✈️', name: 'Самолёт', color: '#2563EB', gradient: 'linear-gradient(180deg, #60A5FA 0%, #2563EB 100%)' },
+  car: { icon: '🚗', name: 'Машина', color: '#16A34A', gradient: 'linear-gradient(180deg, #4ADE80 0%, #16A34A 100%)' },
 }
 
-/**
- * Эмодзи для заметок
- */
 export const TRANSITION_EMOJIS = [
   '📍', '🏨', '🍽️', '☕', '🛒', '📸', '🎫', '💰',
   '🗺️', '📌', '⚠️', '✅', '❌', '💡', '🕐', '🚶',
   '🚕', '🚇', '🚌', '🚋', '🚆', '✈️', '🏖️', '🎭',
 ]
 
-/**
- * Тип точки маршрута
- */
 export const POINT_TYPES = {
   start: 'start',
   normal: 'normal',

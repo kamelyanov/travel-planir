@@ -1,6 +1,31 @@
+import { normalizeMinutes, normalizeTravelDuration } from '../utils/timeUtils'
+
 const STORAGE_KEY_TRIPS = 'travel_trips_v2'
 const STORAGE_KEY_OLD_ROUTES = 'travel_routes'
 const STORAGE_KEY_COLLAPSED = 'travel_collapsed_routes'
+
+function normalizeTrip(trip) {
+  return {
+    calcDirection: 'forward',
+    ...trip,
+    routes: (trip.routes || []).map((route) => ({
+      destination: { name: '', address: '' },
+      dates: { startDate: '', startTime: '', endDate: '', endTime: '' },
+      fixedField: [],
+      ...route,
+      destination: { name: '', address: '', ...(route.destination || {}) },
+      dates: { startDate: '', startTime: '', endDate: '', endTime: '', ...(route.dates || {}) },
+      fixedField: [...(route.fixedField || [])],
+      travelDuration: normalizeTravelDuration(route.travelDuration),
+      headwayMinutes: normalizeMinutes(route.headwayMinutes, 0),
+      scheduleAnchorTime: route.scheduleAnchorTime || '00:00',
+      waitMinutes: normalizeMinutes(route.waitMinutes, 0),
+      preEventBufferMinutes: normalizeMinutes(route.preEventBufferMinutes, 0),
+      eventDate: route.eventDate || '',
+      eventTime: route.eventTime || '',
+    })),
+  }
+}
 
 /**
  * Сервис хранения данных в localStorage
@@ -13,7 +38,7 @@ export class StorageService {
     try {
       const data = localStorage.getItem(STORAGE_KEY_TRIPS)
       if (!data) return []
-      return JSON.parse(data)
+      return JSON.parse(data).map(normalizeTrip)
     } catch (error) {
       console.error('Ошибка при загрузке поездок:', error)
       return []
