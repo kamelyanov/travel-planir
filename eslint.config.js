@@ -8,11 +8,6 @@ export default [
     ignores: [
       'dist',
       'node_modules',
-      'controllers',
-      'models',
-      'services',
-      'views',
-      'utils',
     ],
   },
   js.configs.recommended,
