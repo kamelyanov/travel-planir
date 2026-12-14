@@ -71,30 +71,6 @@ export const TRIP_TEMPLATES = [
     ],
   },
   {
-    id: 'train-departure',
-    icon: '🚆',
-    title: 'Дом → Вокзал (на поезд)',
-    description: 'Обратный расчёт от отправления поезда с запасом на вход и платформу.',
-    calcDirection: 'backward',
-    routes: [
-      {
-        destination: { name: 'Дом', address: '' },
-        pointType: 'start',
-        colorTheme: 'gray',
-        stayDuration: 15,
-        transportType: 'taxi',
-        travelDuration: 25,
-      },
-      {
-        destination: { name: 'Железнодорожный вокзал', address: '' },
-        pointType: 'finish',
-        colorTheme: 'gray',
-        eventTime: '18:30',
-        preEventBufferMinutes: 30,
-      },
-    ],
-  },
-  {
     id: 'city-day',
     icon: '🗺️',
     title: 'Маршрут по городу',

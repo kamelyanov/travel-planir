@@ -16,7 +16,7 @@ describe('tripFactory templates and duplication', () => {
   })
 
   it('duplicates a trip with new ids and keeps calculated schedule', () => {
-    const original = instantiateTemplate('train-departure')
+    const original = instantiateTemplate('airport-arrival')
     const copy = cloneTrip(original)
     expect(copy.id).not.toBe(original.id)
     expect(copy.title).toContain('(копия)')
