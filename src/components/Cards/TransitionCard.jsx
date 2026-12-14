@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { ChevronDown, ChevronUp, Lock, Smile, Wallet, Minus, Plus } from 'lucide-react'
 import { TRANSPORT_TYPES, TRANSITION_EMOJIS } from '../../constants/themes'
 import { formatDuration, getHeadwayMinutes, normalizeTravelDuration } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
+import { Collapsible } from '../ui/Collapsible'
 
 export function TransitionCard({
   fromRoute,
@@ -25,7 +26,7 @@ export function TransitionCard({
   const transport = TRANSPORT_TYPES[transportKey] || TRANSPORT_TYPES.walking
   const duration = normalizeTravelDuration(fromRoute.travelDuration, 0)
   const headwayMinutes = getHeadwayMinutes(fromRoute)
-  const waitMinutes = getHeadwayMinutes(fromRoute) > 0 ? fromRoute.waitMinutes || 0 : 0
+  const waitMinutes = headwayMinutes > 0 ? fromRoute.waitMinutes || 0 : 0
   const notes = fromRoute.details || ''
 
   const scheduleExample = (() => {
@@ -104,15 +105,8 @@ export function TransitionCard({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {isEditing && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="overflow-hidden border-t border-ozon-line/70 bg-white"
-          >
+      <Collapsible isOpen={isEditing} duration={0.16}>
+        <div className="overflow-hidden border-t border-ozon-line/70 bg-white">
             <div className="p-3 space-y-4">
               <div className="grid sm:grid-cols-2 gap-3 p-3 rounded-inner bg-ozon-card-gray/70">
                 <DurationStepper
@@ -192,33 +186,23 @@ export function TransitionCard({
                 </button>
               </div>
 
-              <AnimatePresence initial={false}>
-                {showEmojis && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="grid grid-cols-8 gap-0.5 p-1.5 bg-ozon-card-gray rounded-inner">
-                      {TRANSITION_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => onUpdate(tripId, fromRoute.id, { details: notes + emoji })}
-                          className="w-7 h-7 flex items-center justify-center text-sm hover:bg-white rounded-md transition-colors"
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <Collapsible isOpen={showEmojis} duration={0.16}>
+                <div className="grid grid-cols-8 gap-0.5 p-1.5 bg-ozon-card-gray rounded-inner">
+                  {TRANSITION_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => onUpdate(tripId, fromRoute.id, { details: notes + emoji })}
+                      className="w-7 h-7 flex items-center justify-center text-sm hover:bg-white rounded-md transition-colors"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </Collapsible>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      </Collapsible>
     </motion.div>
   )
 }

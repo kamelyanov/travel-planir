@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Lock, Unlock, Palette, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { BUFFER_PRESETS } from '../../data/tripTemplates'
 import { formatDuration } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
+import { DateTimeField } from '../ui/DateTimeField'
+import { Collapsible } from '../ui/Collapsible'
 import { ColorPicker } from './ColorPicker'
 import { useModalStore } from '../../store/useModalStore'
 
@@ -180,34 +182,16 @@ export function CheckpointCard({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {isEditing && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 pt-3 space-y-3.5 border-t" style={{ borderColor: themeConfig.cardDark }}>
+      <Collapsible isOpen={isEditing}>
+        <div className="px-4 pb-4 pt-3 space-y-3.5 border-t" style={{ borderColor: themeConfig.cardDark }}>
               {!isStart && (
-                <div>
-                  <label className="ozon-label">Прибытие {route.fixedField?.includes('arrival') && '· закреплено'}</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      value={route.dates.startDate || ''}
-                      onChange={(e) => updateDatePart('startDate', e.target.value)}
-                      className="ozon-input"
-                    />
-                    <input
-                      type="time"
-                      value={route.dates.startTime || ''}
-                      onChange={(e) => updateDatePart('startTime', e.target.value)}
-                      className="ozon-input font-semibold"
-                    />
-                  </div>
-                </div>
+                <DateTimeField
+                  label={`Прибытие ${route.fixedField?.includes('arrival') ? '· закреплено' : ''}`}
+                  dateValue={route.dates.startDate}
+                  timeValue={route.dates.startTime}
+                  onDateChange={(value) => updateDatePart('startDate', value)}
+                  onTimeChange={(value) => updateDatePart('startTime', value)}
+                />
               )}
 
               {!isFinish && (
@@ -254,23 +238,13 @@ export function CheckpointCard({
 
               {isFinish && (
                 <div className="rounded-inner bg-blue-50/70 border border-blue-100 p-3 space-y-3">
-                  <div>
-                    <label className="ozon-label">Время события (например, вылет)</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="date"
-                        value={route.eventDate || route.dates.startDate || ''}
-                        onChange={(e) => updateEventPart('eventDate', e.target.value)}
-                        className="ozon-input"
-                      />
-                      <input
-                        type="time"
-                        value={route.eventTime || ''}
-                        onChange={(e) => updateEventPart('eventTime', e.target.value)}
-                        className="ozon-input font-semibold"
-                      />
-                    </div>
-                  </div>
+                  <DateTimeField
+                    label="Время события (например, вылет)"
+                    dateValue={route.eventDate || route.dates.startDate}
+                    timeValue={route.eventTime}
+                    onDateChange={(value) => updateEventPart('eventDate', value)}
+                    onTimeChange={(value) => updateEventPart('eventTime', value)}
+                  />
                   <DurationStepper
                     label="Запас на регистрацию / контроль"
                     value={route.preEventBufferMinutes || 0}
@@ -297,23 +271,13 @@ export function CheckpointCard({
               )}
 
               {!isFinish && (
-                <div>
-                  <label className="ozon-label">Отправление {route.fixedField?.includes('departure') && '· закреплено'}</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      value={route.dates.endDate || route.dates.startDate || ''}
-                      onChange={(e) => updateDatePart('endDate', e.target.value)}
-                      className="ozon-input"
-                    />
-                    <input
-                      type="time"
-                      value={route.dates.endTime || ''}
-                      onChange={(e) => updateDatePart('endTime', e.target.value)}
-                      className="ozon-input font-semibold"
-                    />
-                  </div>
-                </div>
+                <DateTimeField
+                  label={`Отправление ${route.fixedField?.includes('departure') ? '· закреплено' : ''}`}
+                  dateValue={route.dates.endDate || route.dates.startDate}
+                  timeValue={route.dates.endTime}
+                  onDateChange={(value) => updateDatePart('endDate', value)}
+                  onTimeChange={(value) => updateDatePart('endTime', value)}
+                />
               )}
 
               <div>
@@ -363,18 +327,9 @@ export function CheckpointCard({
                 )}
               </div>
 
-              <AnimatePresence initial={false}>
-                {showColorPicker && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <ColorPicker currentTheme={route.colorTheme} onThemeChange={(color) => onColorThemeChange(tripId, route.id, color)} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <Collapsible isOpen={showColorPicker}>
+                <ColorPicker currentTheme={route.colorTheme} onThemeChange={(color) => onColorThemeChange(tripId, route.id, color)} />
+              </Collapsible>
 
               <div className="flex gap-2 pt-2 border-t border-ozon-line/70">
                 {!isStart && (
@@ -399,9 +354,7 @@ export function CheckpointCard({
                 )}
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </Collapsible>
     </motion.article>
   )
 }
