@@ -1,6 +1,9 @@
 # зависимости Node.js
 node_modules/
 
+# сборка Vite
+dist/
+
 # временные файлы
 *.tmp
 *.temp
@@ -11,5 +14,6 @@ node_modules/
 # окружение
 .env
 
-# локальный журнал работы
+# локальные журнал работы и дорожная карта
 WORKLOG.md
+ROADMAP.md
