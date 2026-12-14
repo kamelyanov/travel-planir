@@ -48,19 +48,13 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
   return (
     <>
       <div ref={sentinelRef} className="h-px" aria-hidden="true" />
-      <section
-        className={`sticky top-[68px] z-20 rounded-card bg-slate-900 text-white shadow-hero mb-5 transition-all duration-200 ${
-          isStuck ? 'px-4 py-3 sm:px-5 ring-1 ring-white/10' : 'p-5 sm:p-6'
-        }`}
-      >
-        <div className={`flex items-center justify-between gap-3 ${isStuck ? 'mb-2' : 'flex-col sm:flex-row sm:mb-5'}`}>
+      <section className="rounded-card bg-slate-900 text-white shadow-hero mb-5 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3 flex-col sm:flex-row sm:mb-5">
           <div className="min-w-0">
-            {!isStuck && (
-              <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">
-                Сводка маршрута
-              </div>
-            )}
-            <div className={`font-medium text-slate-200 truncate ${isStuck ? 'text-xs' : 'text-sm'}`}>
+            <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">
+              Сводка маршрута
+            </div>
+            <div className="font-medium text-slate-200 truncate text-sm">
               {summary.origin} → {summary.destination}
             </div>
           </div>
@@ -76,34 +70,15 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                 От отправления
               </button>
             </div>
-            {isStuck && (
-              <>
-                {conflictsCount > 0 && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-400/10 px-1.5 py-1 rounded-lg" title="Конфликт времени">
-                    <TriangleAlert size={12} />
-                    {conflictsCount}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={onRecalculate}
-                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                  title="Пересчитать весь маршрут"
-                  aria-label="Пересчитать маршрут"
-                >
-                  <RefreshCw size={13} />
-                </button>
-              </>
-            )}
           </div>
         </div>
 
-        <div className={`flex items-center ${isStuck ? 'gap-3 sm:gap-5' : 'gap-3 sm:gap-6'}`}>
+        <div className="flex items-center gap-3 sm:gap-6">
           <div className="flex-1 min-w-0">
-            <div className={`font-semibold uppercase tracking-widest text-blue-300 ${isStuck ? 'text-[9px] mb-0.5' : 'text-[11px] mb-1'}`}>
+            <div className="font-semibold uppercase tracking-widest text-blue-300 text-[11px] mb-1">
               {isBackward && hasPreparation ? 'Начать сборы' : isBackward ? 'Выйти из дома' : 'Отправление'}
             </div>
-            <div className={`font-bold tracking-tight tnum leading-none ${isStuck ? 'text-2xl sm:text-3xl' : 'text-4xl sm:text-5xl'}`}>
+            <div className="font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl">
               {isBackward && hasPreparation ? summary.startTime || '--:--' : summary.leaveTime || '--:--'}
             </div>
             {hasPreparation && (
@@ -111,16 +86,14 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                 Выйти из дома в {summary.leaveTime || '--:--'}
               </div>
             )}
-            {!isStuck && (
-              <div className="text-xs text-slate-400 mt-2 truncate">
-                {summary.origin}
-                {summary.startDate && ` · ${formatShortDate(summary.startDate)}`}
-              </div>
-            )}
+            <div className="text-xs text-slate-400 mt-2 truncate">
+              {summary.origin}
+              {summary.startDate && ` · ${formatShortDate(summary.startDate)}`}
+            </div>
           </div>
 
           <div className="flex flex-col items-center text-slate-500 flex-shrink-0 px-1">
-            <ArrowRight size={isStuck ? 16 : 20} />
+            <ArrowRight size={20} />
             {summary.totalMinutes !== null && (
               <span className="text-[10px] text-slate-400 mt-0.5 whitespace-nowrap tnum">
                 {formatDuration(summary.totalMinutes)}
@@ -129,10 +102,10 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
           </div>
 
           <div className="flex-1 min-w-0 text-right">
-            <div className={`font-semibold uppercase tracking-widest text-emerald-300 ${isStuck ? 'text-[9px] mb-0.5' : 'text-[11px] mb-1'}`}>
+            <div className="font-semibold uppercase tracking-widest text-emerald-300 text-[11px] mb-1">
               Прибытие
             </div>
-            <div className={`font-bold tracking-tight tnum leading-none ${isStuck ? 'text-2xl sm:text-3xl' : 'text-4xl sm:text-5xl'}`}>
+            <div className="font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl">
               {summary.endTime || '--:--'}
             </div>
             {summary.eventTime && (
@@ -140,99 +113,95 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                 Событие: {summary.eventTime} · запас {summary.arrivalBufferMinutes} мин
               </div>
             )}
-            {!isStuck && (
-              <div className="text-xs text-slate-400 mt-2 truncate">
-                {summary.destination}
-                {summary.endDate && ` · ${formatShortDate(summary.endDate)}`}
-              </div>
-            )}
+            <div className="text-xs text-slate-400 mt-2 truncate">
+              {summary.destination}
+              {summary.endDate && ` · ${formatShortDate(summary.endDate)}`}
+            </div>
           </div>
         </div>
 
-        {!isStuck && (
-          <div className="mt-5 pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs leading-relaxed text-slate-300">
-              {isBackward ? (
-                <>
-                  Режим «К прибытию»: укажите событие и запас в финишной точке — рассчитаем начало сборов и выход.
-                  {summary.travelMinutes > 0 && (
-                    <span className="text-slate-400"> В пути: {formatDuration(summary.travelMinutes)}{summary.waitMinutes > 0 && ` + ожидание ${formatDuration(summary.waitMinutes)}`}. Расписания и запас перед событием учтены.</span>
-                  )}
-                </>
-              ) : (
-                <>
-                  Режим «От отправления»: укажите дату и время выезда в первой точке — рассчитаем фактическое прибытие.
-                  {summary.travelMinutes > 0 && (
-                    <span className="text-slate-400"> В пути: {formatDuration(summary.travelMinutes)}{summary.waitMinutes > 0 && ` + ожидание ${formatDuration(summary.waitMinutes)}`}. Отправления округляются до ближайшего рейса.</span>
-                  )}
-                </>
-              )}
-              {summary.totalCost > 0 && (
-                <span className="inline-flex items-center gap-1 text-slate-200 font-medium mt-1 sm:mt-0 sm:ml-1">
-                  <Wallet size={12} className="text-emerald-300" />
-                  Бюджет: {summary.totalCost} {trip.currency || '₽'}
-                </span>
-              )}
-            </p>
-            <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap print-hidden">
-              {conflictsCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 bg-amber-400/10 px-2 py-1 rounded-lg mr-1">
-                  <TriangleAlert size={12} />
-                  {conflictsCount} {conflictsCount === 1 ? 'конфликт' : 'конфликта'}
-                </span>
-              )}
-              {summary.totalCost > 0 && onCurrencyChange && (
-                <select
-                  value={trip.currency || '₽'}
-                  onChange={(e) => onCurrencyChange(e.target.value)}
-                  className="px-1.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 border border-slate-700 text-slate-200 focus:outline-none"
-                  title="Валюта поездки"
-                  aria-label="Валюта поездки"
-                >
-                  {CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-                </select>
-              )}
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                title="Скопировать сводку маршрута в буфер обмена"
+        <div className="mt-5 pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs leading-relaxed text-slate-300">
+            {isBackward ? (
+              <>
+                Режим «К прибытию»: укажите событие и запас в финишной точке — рассчитаем начало сборов и выход.
+                {summary.travelMinutes > 0 && (
+                  <span className="text-slate-400"> В пути: {formatDuration(summary.travelMinutes)}{summary.waitMinutes > 0 && ` + ожидание ${formatDuration(summary.waitMinutes)}`}. Расписания и запас перед событием учтены.</span>
+                )}
+              </>
+            ) : (
+              <>
+                Режим «От отправления»: укажите дату и время выезда в первой точке — рассчитаем фактическое прибытие.
+                {summary.travelMinutes > 0 && (
+                  <span className="text-slate-400"> В пути: {formatDuration(summary.travelMinutes)}{summary.waitMinutes > 0 && ` + ожидание ${formatDuration(summary.waitMinutes)}`}. Отправления округляются до ближайшего рейса.</span>
+                )}
+              </>
+            )}
+            {summary.totalCost > 0 && (
+              <span className="inline-flex items-center gap-1 text-slate-200 font-medium mt-1 sm:mt-0 sm:ml-1">
+                <Wallet size={12} className="text-emerald-300" />
+                Бюджет: {summary.totalCost} {trip.currency || '₽'}
+              </span>
+            )}
+          </p>
+          <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap print-hidden">
+            {conflictsCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 bg-amber-400/10 px-2 py-1 rounded-lg mr-1">
+                <TriangleAlert size={12} />
+                {conflictsCount} {conflictsCount === 1 ? 'конфликт' : 'конфликта'}
+              </span>
+            )}
+            {summary.totalCost > 0 && onCurrencyChange && (
+              <select
+                value={trip.currency || '₽'}
+                onChange={(e) => onCurrencyChange(e.target.value)}
+                className="px-1.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 border border-slate-700 text-slate-200 focus:outline-none"
+                title="Валюта поездки"
+                aria-label="Валюта поездки"
               >
-                {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                {copied ? 'Скопировано' : 'Скопировать'}
-              </button>
-              <button
-                type="button"
-                onClick={() => exportTripToCalendar(trip)}
-                disabled={!summary.hasSchedule}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 transition-colors"
-                title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
-              >
-                <CalendarPlus size={12} />
-                В календарь
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                title="Распечатать маршрут или сохранить как PDF"
-              >
-                <Printer size={12} />
-                PDF
-              </button>
-              <button
-                type="button"
-                onClick={onRecalculate}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                title="Пересчитать весь маршрут от закреплённой точки"
-              >
-                <RefreshCw size={12} />
-                Пересчитать
-              </button>
-            </div>
+                {CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+              title="Скопировать сводку маршрута в буфер обмена"
+            >
+              {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+              {copied ? 'Скопировано' : 'Скопировать'}
+            </button>
+            <button
+              type="button"
+              onClick={() => exportTripToCalendar(trip)}
+              disabled={!summary.hasSchedule}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 transition-colors"
+              title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
+            >
+              <CalendarPlus size={12} />
+              В календарь
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+              title="Распечатать маршрут или сохранить как PDF"
+            >
+              <Printer size={12} />
+              PDF
+            </button>
+            <button
+              type="button"
+              onClick={onRecalculate}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+              title="Пересчитать весь маршрут от закреплённой точки"
+            >
+              <RefreshCw size={12} />
+              Пересчитать
+            </button>
           </div>
-        )}
-        {!isStuck && summary.hasSchedule && onShift && (
+        </div>
+        {summary.hasSchedule && onShift && (
           <div className="mt-3 flex items-center justify-between gap-2 flex-wrap rounded-inner bg-slate-800/60 border border-slate-800 px-3 py-2 print-hidden">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
               <AlarmClock size={12} className="text-slate-400" />
@@ -252,13 +221,52 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             </div>
           </div>
         )}
-        {!isStuck && !summary.hasSchedule && (
+        {!summary.hasSchedule && (
           <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">
             <Clock3 size={12} />
             Заполните даты и время в карточках точек ниже, чтобы увидеть точный расчёт
           </div>
         )}
       </section>
+
+      {isStuck && (
+        <div className="fixed top-[68px] inset-x-0 z-20 px-4 print-hidden">
+          <div className="max-w-3xl mx-auto rounded-card bg-slate-900/95 backdrop-blur-md text-white shadow-hero ring-1 ring-white/10 px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
+                Сводка маршрута
+              </div>
+              <div className="text-xs font-medium text-slate-200 truncate">
+                {summary.origin} → {summary.destination}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 flex-shrink-0 tnum">
+              <span className="text-lg font-bold text-blue-300">
+                {isBackward && hasPreparation ? summary.startTime || '--:--' : summary.leaveTime || '--:--'}
+              </span>
+              <ArrowRight size={14} className="text-slate-500" />
+              <span className="text-lg font-bold text-emerald-300">
+                {summary.endTime || '--:--'}
+              </span>
+              {conflictsCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-400/10 px-1.5 py-1 rounded-lg" title="Конфликт времени">
+                  <TriangleAlert size={12} />
+                  {conflictsCount}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onRecalculate}
+                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                title="Пересчитать весь маршрут"
+                aria-label="Пересчитать маршрут"
+              >
+                <RefreshCw size={13} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
