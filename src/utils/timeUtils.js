@@ -514,3 +514,104 @@ export function shiftTripSchedule(routes, offsetMinutes, direction = 'forward') 
   }
   return cascadeRecalculate(updated, 0)
 }
+
+export function getLiveStatus(trip, now = new Date()) {
+  const routes = trip?.routes || []
+  if (routes.length === 0) return null
+
+  const segments = []
+  routes.forEach((route, index) => {
+    const stayStart = getRouteStart(route)
+    const stayEnd = getRouteEnd(route)
+    if (stayStart && stayEnd) {
+      segments.push({
+        kind: 'stay',
+        route,
+        routeIndex: index,
+        start: stayStart,
+        end: stayEnd,
+      })
+    }
+    const next = routes[index + 1]
+    const transitStart = getRouteEnd(route)
+    const transitEnd = getRouteStart(next)
+    if (next && transitStart && transitEnd) {
+      segments.push({
+        kind: 'transit',
+        route,
+        toRoute: next,
+        routeIndex: index,
+        start: transitStart,
+        end: transitEnd,
+      })
+    }
+  })
+
+  if (segments.length === 0) return null
+
+  const current = segments.find((segment) => now >= segment.start && now < segment.end)
+  const countdownTo = (date) => (date ? Math.max(0, differenceInMinutes(date, now)) : null)
+  const formatBoundary = (date) => (date ? format(date, 'HH:mm') : '')
+
+  if (!current) {
+    const firstSegment = segments[0]
+    if (now < firstSegment.start) {
+      const leave = routes[0]?.dates?.endTime
+      return {
+        phase: 'preparation',
+        title: 'Идут сборы',
+        route: routes[0],
+        routeIndex: 0,
+        countdownMinutes: countdownTo(firstSegment.start),
+        detail: `Выход в ${leave || formatBoundary(firstSegment.end)}`,
+        isLate: false,
+      }
+    }
+    const last = routes[routes.length - 1]
+    const event = getEventDateTime(last)
+    if (event && now < event) {
+      return {
+        phase: 'event',
+        title: 'Событие',
+        route: last,
+        routeIndex: routes.length - 1,
+        countdownMinutes: countdownTo(event),
+        detail: `${last.destination?.name || 'Пункт назначения'} · начало в ${format(event, 'HH:mm')}`,
+        isLate: false,
+      }
+    }
+    return {
+      phase: 'finished',
+      title: 'Маршрут завершён',
+      route: last,
+      routeIndex: routes.length - 1,
+      countdownMinutes: null,
+      detail: last.destination?.name || 'Пункт назначения',
+      isLate: false,
+    }
+  }
+
+  if (current.kind === 'stay') {
+    const isStart = current.route.pointType === 'start'
+    return {
+      phase: isStart ? 'preparation' : 'stay',
+      title: isStart ? 'Идут сборы' : 'Пребывание',
+      route: current.route,
+      routeIndex: current.routeIndex,
+      countdownMinutes: countdownTo(current.end),
+      detail: `${current.route.destination?.name || 'Точка'} · выход в ${formatBoundary(current.end)}`,
+      isLate: false,
+    }
+  }
+
+  return {
+    phase: 'transit',
+    title: 'В пути',
+    route: current.route,
+    toRoute: current.toRoute,
+    routeIndex: current.routeIndex,
+    countdownMinutes: countdownTo(current.end),
+    detail: `${current.route.destination?.name || 'Точка'} → ${current.toRoute.destination?.name || 'Точка'} · прибытие ${formatBoundary(current.end)}`,
+    isLate: false,
+  }
+}

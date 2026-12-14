@@ -1,5 +1,7 @@
 import { create } from 'zustand'
+import { nanoid } from 'nanoid'
 import { StorageService } from '../lib/storage'
+import { DEFAULT_CHECKLIST } from '../data/checklist'
 import {
   createDefaultRoute,
   createDefaultTrip,
@@ -42,6 +44,14 @@ function persistTrips(trips, activeTripId) {
 
 function updateActiveTrip(trips, tripId, updater) {
   return trips.map((trip) => (trip.id === tripId ? updater(trip) : trip))
+}
+
+function seedChecklist(trip) {
+  if (Array.isArray(trip.checklist)) return trip
+  return {
+    ...trip,
+    checklist: DEFAULT_CHECKLIST.map((label) => ({ id: nanoid(), label, done: false })),
+  }
 }
 
 export const useTripStore = create((set, get) => ({
@@ -323,5 +333,36 @@ export const useTripStore = create((set, get) => ({
 
     set({ collapsedRoutes: updated })
     storage.saveCollapsedRoutes(updated)
+  },
+
+  toggleChecklistItem: (tripId, itemId) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...seedChecklist(trip),
+      checklist: seedChecklist(trip).checklist.map((item) =>
+        item.id === itemId ? { ...item, done: !item.done } : item
+      ),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  addChecklistItem: (tripId, label) => {
+    const trimmed = (label || '').trim()
+    if (!trimmed) return
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...seedChecklist(trip),
+      checklist: [...seedChecklist(trip).checklist, { id: nanoid(), label: trimmed, done: false }],
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  deleteChecklistItem: (tripId, itemId) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...seedChecklist(trip),
+      checklist: seedChecklist(trip).checklist.filter((item) => item.id !== itemId),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
   },
 }))

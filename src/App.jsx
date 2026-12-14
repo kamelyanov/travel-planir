@@ -3,6 +3,8 @@ import { useTripStore } from './store/useTripStore'
 import { TripHeader } from './components/Trip/TripHeader'
 import { TripSummaryCard } from './components/Trip/TripSummaryCard'
 import { TimelineView } from './components/Trip/TimelineView'
+import { NowPanel } from './components/Trip/NowPanel'
+import { ChecklistCard } from './components/Trip/ChecklistCard'
 import { ModalDialog } from './components/ui/ModalDialog'
 
 function App() {
@@ -46,6 +48,12 @@ function App() {
             onShift={(minutes) => shiftTrip(activeTrip.id, minutes)}
             onCurrencyChange={(currency) => updateTripCurrency(activeTrip.id, currency)}
           />
+        )}
+        {activeTrip && activeTrip.routes.length > 0 && (
+          <>
+            <NowPanel trip={activeTrip} />
+            <ChecklistCard trip={activeTrip} />
+          </>
         )}
         <TimelineView />
       </main>

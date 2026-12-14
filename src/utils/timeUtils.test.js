@@ -90,3 +90,42 @@ describe('timeUtils scheduling and cascades', () => {
     expect(normalizeTravelDuration(0)).toBe(0)
   })
 })
+
+import { getLiveStatus } from './timeUtils'
+
+describe('getLiveStatus', () => {
+  const trip = instantiateTemplate('airport-departure', { isDemo: true })
+  // Demo timing: ready 09:05, leave 09:25, arrive 10:30, event 12:00 — on the trip's own date.
+  const tripDate = trip.routes[0].dates.startDate
+  const at = (time) => new Date(`${tripDate}T${time}:00`)
+
+  it('returns null for a trip without routes', () => {
+    expect(getLiveStatus({ routes: [] }, at('08:00'))).toBeNull()
+    expect(getLiveStatus(null, at('08:00'))).toBeNull()
+  })
+
+  it('reports preparation before leaving home', () => {
+    const status = getLiveStatus(trip, at('09:10'))
+    expect(status.phase).toBe('preparation')
+    expect(status.countdownMinutes).toBe(15)
+    expect(status.routeIndex).toBe(0)
+  })
+
+  it('reports transit between points', () => {
+    const status = getLiveStatus(trip, at('09:55'))
+    expect(status.phase).toBe('transit')
+    expect(status.countdownMinutes).toBe(35)
+  })
+
+  it('reports event countdown after arrival at the finish point', () => {
+    const status = getLiveStatus(trip, at('11:00'))
+    expect(status.phase).toBe('event')
+    expect(status.countdownMinutes).toBe(60)
+  })
+
+  it('reports finished after the event', () => {
+    const status = getLiveStatus(trip, at('13:00'))
+    expect(status.phase).toBe('finished')
+    expect(status.countdownMinutes).toBeNull()
+  })
+})

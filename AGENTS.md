@@ -43,6 +43,8 @@
 - **Endpoint timing:** Start `stayDuration` represents getting ready before leaving. Finish `eventTime` / `eventDate` plus `preEventBufferMinutes` define the deadline and required airport-style buffer; actual arrival remains in `dates.start*`. Use `getTripSummary().startTime` for preparation and `.leaveTime` for stepping out.
 - **Shared duration input:** Reuse `src/components/ui/DurationStepper.jsx` for minute-based stay, travel, headway, and buffer forms.
 - **Shared card building blocks:** Reuse `src/components/ui/DateTimeField.jsx` for any date+time input pair and `src/components/ui/Collapsible.jsx` for expandable card panels instead of inline markup.
+- **Live-trip status:** `getLiveStatus(trip, now)` in `src/utils/timeUtils.js` is the single source for «what is happening now» phases (подготовка / пребывание / в пути / событие / завершено); pair it with `src/hooks/useNow.js` for ticking UI.
+- **Trip checklist:** Per-trip checklist items live on `trip.checklist` (`{ id, label, done }`), seeded from `DEFAULT_CHECKLIST` in `src/data/checklist.js` on first interaction; mutate only via the `useTripStore` checklist actions.
 - **Local worklog & roadmap:** `WORKLOG.md` and `ROADMAP.md` are intentionally gitignored; keep session notes and product plans there locally without committing or pushing them.
 - **Trip factories & templates:** Create routes/trips only via `src/lib/tripFactory.js` (`createDefaultRoute`, `createDefaultTrip`, `instantiateTemplate`, `cloneTrip`). Static templates and buffer presets live in `src/data/tripTemplates.js`.
 - **Schedule shifts & summaries:** Use `shiftTripSchedule(routes, offsetMinutes, direction)` for delay/start shifts. `getTripSummary(trip)` expects a trip object (`{ routes }`), never a raw routes array.
