@@ -10,7 +10,7 @@
 - `src/types/`: Shared TypeScript interfaces and type definitions.
 - `src/store/`: Zustand stores (`useTripStore.js`, `useModalStore.js`).
 - `src/constants/` and `src/utils/`: Existing constants and utilities; place new shared helpers in `src/lib/` and static data in `src/data/`.
-- Root-level `controllers/`, `models/`, `services/`, `utils/`, and `views/` belong to the legacy architecture; do not extend them for new React features.
+- The legacy MVC architecture (root `controllers/`, `models/`, `services/`, `utils/validators.js`, `views/`, `style.css`, `src/main.js`) was removed on 2026-12-14; the React app under `src/` is the only active codebase. Do not reintroduce root-level MVC folders for new features.
 
 ## Mandatory Workflow (`WORKLOG.md`)
 1. Read `AGENTS.md` and `WORKLOG.md` completely before starting any task.
@@ -42,8 +42,8 @@
 - **Transit schedules:** `headwayMinutes` is an optional integer interval (`0` means immediate departure); `scheduleAnchorTime` defines its daily phase. `snapToSchedule(route, time, direction)` is the single rounding implementation, and derived `waitMinutes` belongs to the route whose outgoing transport is awaited.
 - **Endpoint timing:** Start `stayDuration` represents getting ready before leaving. Finish `eventTime` / `eventDate` plus `preEventBufferMinutes` define the deadline and required airport-style buffer; actual arrival remains in `dates.start*`. Use `getTripSummary().startTime` for preparation and `.leaveTime` for stepping out.
 - **Shared duration input:** Reuse `src/components/ui/DurationStepper.jsx` for minute-based stay, travel, headway, and buffer forms.
-- **Local worklog:** `WORKLOG.md` is intentionally gitignored; keep session notes there without committing it.
-- **Product roadmap:** Track planned features and technical priorities in `ROADMAP.md`; update it when completing a roadmap item.
+- **Shared card building blocks:** Reuse `src/components/ui/DateTimeField.jsx` for any date+time input pair and `src/components/ui/Collapsible.jsx` for expandable card panels instead of inline markup.
+- **Local worklog & roadmap:** `WORKLOG.md` and `ROADMAP.md` are intentionally gitignored; keep session notes and product plans there locally without committing or pushing them.
 - **Trip factories & templates:** Create routes/trips only via `src/lib/tripFactory.js` (`createDefaultRoute`, `createDefaultTrip`, `instantiateTemplate`, `cloneTrip`). Static templates and buffer presets live in `src/data/tripTemplates.js`.
 - **Schedule shifts & summaries:** Use `shiftTripSchedule(routes, offsetMinutes, direction)` for delay/start shifts. `getTripSummary(trip)` expects a trip object (`{ routes }`), never a raw routes array.
 - **Export & conflict fixes:** Reuse `src/lib/exportUtils.js` (ICS with alarms, plain-text summary, file download) and `src/lib/conflictSuggestions.js` (stay-trim and anchor-shift suggestions) instead of duplicating formatting logic.
