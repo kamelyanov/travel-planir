@@ -1,5 +1,6 @@
-import { Plane } from 'lucide-react'
+import { Plane, Trash2 } from 'lucide-react'
 import { useTripStore } from './store/useTripStore'
+import { useModalStore } from './store/useModalStore'
 import { TripHeader } from './components/Trip/TripHeader'
 import { TripSummaryCard } from './components/Trip/TripSummaryCard'
 import { TimelineView } from './components/Trip/TimelineView'
@@ -8,9 +9,18 @@ import { ChecklistCard } from './components/Trip/ChecklistCard'
 import { ModalDialog } from './components/ui/ModalDialog'
 
 function App() {
-  const { trips, activeTripId, setTripDirection, recalculateTrip, shiftTrip, updateTripCurrency, checkTimeConflicts } = useTripStore()
+  const { trips, activeTripId, setTripDirection, recalculateTrip, shiftTrip, updateTripCurrency, checkTimeConflicts, clearAll } = useTripStore()
+  const { showConfirm } = useModalStore()
   const activeTrip = trips.find((t) => t.id === activeTripId)
   const conflictsCount = activeTrip ? checkTimeConflicts(activeTrip.id).length : 0
+
+  const handleClearAll = () => {
+    showConfirm(
+      'Удалить все данные?',
+      'Все поездки и настройки будут удалены из браузера. Это действие нельзя отменить.',
+      clearAll
+    )
+  }
 
   return (
     <div className="min-h-screen bg-ozon-bg">
@@ -59,9 +69,19 @@ function App() {
       </main>
 
       <footer className="max-w-3xl mx-auto px-4 py-6 border-t border-ozon-line mt-4">
-        <p className="text-[11px] text-ozon-text-secondary text-center">
-          Travel Planner · Данные хранятся локально в вашем браузере · Планы развития — в ROADMAP.md
-        </p>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-[11px] text-ozon-text-secondary">
+            Travel Planner · Данные хранятся локально в вашем браузере
+          </p>
+          <button
+            type="button"
+            onClick={handleClearAll}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ozon-text-secondary hover:text-red-600 transition-colors py-1"
+          >
+            <Trash2 size={12} />
+            Сбросить данные
+          </button>
+        </div>
       </footer>
     </div>
   )
