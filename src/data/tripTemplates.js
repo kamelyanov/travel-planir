@@ -10,7 +10,7 @@ export const TRIP_TEMPLATES = [
     id: 'airport-departure',
     icon: '✈️',
     title: 'Дом → Аэропорт (на вылет)',
-    description: 'Обратный расчёт: от времени вылета и регистрации до момента, когда нужно начать сборы.',
+    description: 'Задаёте время вылета — рассчитаем, когда выйти из дома, чтобы успеть на регистрацию с запасом.',
     calcDirection: 'backward',
     routes: [
       {
@@ -43,7 +43,7 @@ export const TRIP_TEMPLATES = [
     id: 'airport-arrival',
     icon: '🛬',
     title: 'Аэропорт → Дом (после прилёта)',
-    description: 'Прямой расчёт: багаж и контроль, ожидание аэроэкспресса и время возвращения домой.',
+    description: 'Задаёте время выезда из аэропорта — рассчитаем, во сколько будете дома с учётом ожидания транспорта.',
     calcDirection: 'forward',
     routes: [
       {
