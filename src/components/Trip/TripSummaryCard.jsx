@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { format, parse } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
+import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, MoreHorizontal, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
 import { formatDuration, getTripSummary } from '../../utils/timeUtils'
 import { copyTripSummary, exportTripToCalendar } from '../../lib/exportUtils'
 
@@ -16,10 +16,23 @@ function formatShortDate(dateStr) {
 export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, onRecalculate, onShift, onCurrencyChange }) {
   const [isStuck, setIsStuck] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [showShift, setShowShift] = useState(false)
+  const [showMore, setShowMore] = useState(false)
+  const moreRef = useRef(null)
   const sentinelRef = useRef(null)
   const summary = getTripSummary(trip)
   const isBackward = (trip.calcDirection || 'forward') === 'backward'
   const hasPreparation = summary.startTime !== summary.leaveTime
+  const hasManualEdits = (trip.routes || []).some((route) => (route.fixedField?.length > 0) || route.isLocked)
+
+  useEffect(() => {
+    if (!showMore) return
+    const handleClick = (event) => {
+      if (moreRef.current && !moreRef.current.contains(event.target)) setShowMore(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [showMore])
 
   const handleCopy = async () => {
     const ok = await copyTripSummary(trip)
@@ -70,6 +83,13 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                 От отправления
               </button>
             </div>
+            {!isStuck && (
+              <p className="text-[10px] text-slate-400 mt-1.5 text-right hidden sm:block">
+                {isBackward
+                  ? 'Знаю, когда нужно быть — подскажу, когда выйти'
+                  : 'Знаю, когда выезжаю — подскажу, когда приеду'}
+              </p>
+            )}
           </div>
         </div>
 
@@ -164,15 +184,6 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             )}
             <button
               type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-              title="Скопировать сводку маршрута в буфер обмена"
-            >
-              {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-              {copied ? 'Скопировано' : 'Скопировать'}
-            </button>
-            <button
-              type="button"
               onClick={() => exportTripToCalendar(trip)}
               disabled={!summary.hasSchedule}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 transition-colors"
@@ -181,44 +192,80 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
               <CalendarPlus size={12} />
               В календарь
             </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-              title="Распечатать маршрут или сохранить как PDF"
-            >
-              <Printer size={12} />
-              PDF
-            </button>
-            <button
-              type="button"
-              onClick={onRecalculate}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-              title="Пересчитать весь маршрут от закреплённой точки"
-            >
-              <RefreshCw size={12} />
-              Пересчитать
-            </button>
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setShowMore(!showMore)}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                title="Дополнительно"
+                aria-expanded={showMore}
+              >
+                <MoreHorizontal size={13} />
+              </button>
+              {showMore && (
+                <div className="absolute right-0 bottom-full mb-1.5 w-44 rounded-inner bg-slate-800 border border-slate-700 shadow-hero py-1 z-30">
+                  <button
+                    type="button"
+                    onClick={() => { handleCopy(); setShowMore(false) }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors"
+                  >
+                    {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    {copied ? 'Скопировано' : 'Скопировать сводку'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { window.print(); setShowMore(false) }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors"
+                  >
+                    <Printer size={12} />
+                    Распечатать / PDF
+                  </button>
+                  {hasManualEdits && (
+                    <button
+                      type="button"
+                      onClick={() => { onRecalculate(); setShowMore(false) }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors"
+                    >
+                      <RefreshCw size={12} />
+                      Пересчитать маршрут
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-        {summary.hasSchedule && onShift && (
-          <div className="mt-3 flex items-center justify-between gap-2 flex-wrap rounded-inner bg-slate-800/60 border border-slate-800 px-3 py-2 print-hidden">
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
-              <AlarmClock size={12} className="text-slate-400" />
-              {isBackward ? 'Рейс или событие задержано:' : 'Выехали позже или раньше?'}
-            </span>
-            <div className="flex gap-1">
-              {(isBackward ? [15, 35, 60] : [5, 15, 30, -15]).map((offset) => (
-                <button
-                  key={offset}
-                  type="button"
-                  onClick={() => onShift(offset)}
-                  className="px-2 py-1 rounded-md text-[10px] font-semibold bg-slate-700/80 hover:bg-slate-600 text-slate-100 transition-colors"
-                >
-                  {offset > 0 ? `+${offset}` : offset} мин
-                </button>
-              ))}
-            </div>
+        {summary.hasSchedule && onShift && !isStuck && (
+          <div className="mt-3 print-hidden">
+            {!showShift ? (
+              <button
+                type="button"
+                onClick={() => setShowShift(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/60 hover:bg-slate-700 text-slate-300 transition-colors"
+              >
+                <AlarmClock size={12} className="text-slate-400" />
+                {isBackward ? 'Рейс или событие задержано?' : 'Выехали позже или раньше?'}
+              </button>
+            ) : (
+              <div className="flex items-center justify-between gap-2 flex-wrap rounded-inner bg-slate-800/60 border border-slate-800 px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                  <AlarmClock size={12} className="text-slate-400" />
+                  {isBackward ? 'Сдвинуть дедлайн:' : 'Сдвинуть отправление:'}
+                </span>
+                <div className="flex gap-1">
+                  {(isBackward ? [15, 35, 60] : [5, 15, 30, -15]).map((offset) => (
+                    <button
+                      key={offset}
+                      type="button"
+                      onClick={() => onShift(offset)}
+                      className="px-2 py-1 rounded-md text-[10px] font-semibold bg-slate-700/80 hover:bg-slate-600 text-slate-100 transition-colors"
+                    >
+                      {offset > 0 ? `+${offset}` : offset} мин
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
         {!summary.hasSchedule && (
@@ -254,15 +301,17 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                   {conflictsCount}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={onRecalculate}
-                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                title="Пересчитать весь маршрут"
-                aria-label="Пересчитать маршрут"
-              >
-                <RefreshCw size={13} />
-              </button>
+              {hasManualEdits && (
+                <button
+                  type="button"
+                  onClick={onRecalculate}
+                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                  title="Пересчитать весь маршрут"
+                  aria-label="Пересчитать маршрут"
+                >
+                  <RefreshCw size={13} />
+                </button>
+              )}
             </div>
           </div>
         </div>

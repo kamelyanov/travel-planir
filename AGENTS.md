@@ -50,6 +50,7 @@
 - **Schedule shifts & summaries:** Use `shiftTripSchedule(routes, offsetMinutes, direction)` for delay/start shifts. `getTripSummary(trip)` expects a trip object (`{ routes }`), never a raw routes array.
 - **Export & conflict fixes:** Reuse `src/lib/exportUtils.js` (ICS with alarms, plain-text summary, file download) and `src/lib/conflictSuggestions.js` (stay-trim and anchor-shift suggestions) instead of duplicating formatting logic.
 - **PWA:** `public/manifest.webmanifest` and `public/sw.js` use the `/travel-planir/` scope; bump `CACHE_VERSION` in `sw.js` when changing cached app-shell assets.
+- **Dropdown menus:** use the `ref` + `mousedown`-outside-close pattern (see `App.jsx` header menu and `TripSummaryCard.jsx` «Ещё» menu); extract a shared `useClickOutside` hook if a third instance appears.
 
 ## TypeScript & Code Style
 - The repository currently uses JavaScript/JSX (`.js`/`.jsx`) and does not yet have a TypeScript toolchain configured. Match surrounding JS/JSX conventions in existing files.

@@ -15,6 +15,8 @@ export function NowPanel({ trip }) {
   const now = useNow()
   const status = getLiveStatus(trip, now)
   if (!status) return null
+  if (status.phase === 'finished') return null
+  if (status.phase === 'preparation' && status.countdownMinutes != null && status.countdownMinutes > 12 * 60) return null
 
   const Icon = PHASE_ICONS[status.phase] || MapPin
   const transport = status.phase === 'transit'

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { PlayCircle, Plus, RotateCcw, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Compass, PlayCircle, Plus, RotateCcw, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
@@ -14,6 +14,9 @@ import { getConflictSuggestions } from '../../lib/conflictSuggestions'
 
 export function TimelineView() {
   const [dismissedConflict, setDismissedConflict] = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
+  const [dismissedDemoHint, setDismissedDemoHint] = useState(false)
+  const [showConflictOptions, setShowConflictOptions] = useState(false)
   const {
     trips,
     activeTripId,
@@ -38,7 +41,7 @@ export function TimelineView() {
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-card border border-ozon-line p-5 sm:p-7 shadow-card"
+        className="bg-white rounded-card border border-ozon-line p-5 sm:p-8 shadow-card"
       >
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-ozon-accent flex items-center justify-center mb-3">
@@ -47,24 +50,50 @@ export function TimelineView() {
           <h3 className="text-lg font-bold text-ozon-text-primary mb-1.5">
             Во сколько выйти из дома, чтобы успеть?
           </h3>
-          <p className="text-sm text-ozon-text-secondary max-w-md">
-            Выберите готовый шаблон ниже — мы рассчитаем сборы, выход, ожидание транспорта и прибытие. Даты и адреса можно поменять в любой момент.
+          <p className="text-sm text-ozon-text-secondary max-w-md leading-relaxed">
+            Карты подскажут, сколько ехать. Мы рассчитаем, когда собираться и выходить —
+            с учётом расписаний транспорта, пересадок и запаса перед событием.
           </p>
         </div>
-
-        <TemplateCards onSelect={(templateId) => createTripFromTemplate(templateId)} />
 
         <button
           type="button"
           onClick={() => createTripFromTemplate('airport-departure', { isDemo: true })}
-          className="mt-5 w-full flex items-center justify-center gap-2 py-3 rounded-inner bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+          className="w-full flex items-center justify-center gap-2 py-3.5 rounded-inner bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
         >
-          <PlayCircle size={15} />
-          Посмотреть демо-маршрут на завтра с готовым расчётом
+          <PlayCircle size={16} />
+          Показать на примере: демо-маршрут на завтра
         </button>
+
+        <button
+          type="button"
+          onClick={() => setShowTemplates(!showTemplates)}
+          className="mt-3 w-full flex items-center justify-center gap-1.5 py-2.5 rounded-inner text-xs font-medium text-ozon-text-secondary hover:text-ozon-accent transition-colors"
+        >
+          <Compass size={13} />
+          {showTemplates ? 'Скрыть шаблоны' : 'Или начать с готового шаблона'}
+        </button>
+
+        <AnimatePresence initial={false}>
+          {showTemplates && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.18 }}
+              className="overflow-hidden"
+            >
+              <div className="pt-3">
+                <TemplateCards onSelect={(templateId) => createTripFromTemplate(templateId)} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </motion.div>
     )
   }
+
+  const isDemoTrip = (activeTrip.title || '').startsWith('Демо:')
 
   const routes = activeTrip.routes || []
   const hasStartRoute = routes.some((r) => r.pointType === POINT_TYPES.start)
@@ -85,6 +114,23 @@ export function TimelineView() {
 
   return (
     <div className="space-y-3">
+      {isDemoTrip && !dismissedDemoHint && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 p-4 rounded-inner bg-blue-50 border border-blue-100 text-blue-900"
+        >
+          <Sparkles size={18} className="text-ozon-accent flex-shrink-0 mt-0.5" />
+          <div className="flex-1 text-xs leading-relaxed">
+            <strong className="block font-semibold mb-0.5">Это демо-маршрут</strong>
+            Поменяйте время вылета или длительность поездки в карточках ниже —
+            время выхода из дома пересчитается само. Так и с вашим маршрутом.
+          </div>
+          <button type="button" onClick={() => setDismissedDemoHint(true)} className="text-ozon-accent hover:text-blue-800" aria-label="Закрыть подсказку">
+            <X size={15} />
+          </button>
+        </motion.div>
+      )}
       {conflicts.length > 0 && !dismissedConflict && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
@@ -101,16 +147,6 @@ export function TimelineView() {
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
             {suggestions && (
               <div className="flex gap-1.5 flex-wrap mt-2">
-                {suggestions.stayFix && (
-                  <button
-                    type="button"
-                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
-                  >
-                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
-                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
@@ -120,6 +156,25 @@ export function TimelineView() {
                     ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
                     : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
                 </button>
+                {suggestions.stayFix && !showConflictOptions && (
+                  <button
+                    type="button"
+                    onClick={() => setShowConflictOptions(true)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
+                  >
+                    Ещё варианты
+                  </button>
+                )}
+                {suggestions.stayFix && showConflictOptions && (
+                  <button
+                    type="button"
+                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
+                  >
+                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
+                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
+                  </button>
+                )}
               </div>
             )}
           </div>

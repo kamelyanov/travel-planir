@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, Palette, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
+import { Lock, Unlock, Palette, Settings2, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { BUFFER_PRESETS } from '../../data/tripTemplates'
 import { formatDuration } from '../../utils/timeUtils'
@@ -33,6 +33,7 @@ export function CheckpointCard({
   const [isTitleEditing, setIsTitleEditing] = useState(false)
   const [titleValue, setTitleValue] = useState(route.destination.name || '')
   const [showColorPicker, setShowColorPicker] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const { showAlert } = useModalStore()
   const titleInputRef = useRef(null)
 
@@ -44,7 +45,10 @@ export function CheckpointCard({
   }, [isTitleEditing])
 
   useEffect(() => {
-    if (isCollapsed) setIsEditing(false)
+    if (isCollapsed) {
+      setIsEditing(false)
+      setShowSettings(false)
+    }
   }, [isCollapsed])
 
   useEffect(() => {
@@ -280,6 +284,18 @@ export function CheckpointCard({
                 />
               )}
 
+              <button
+                type="button"
+                onClick={() => setShowSettings(!showSettings)}
+                className="ozon-btn-ghost text-xs py-2"
+                aria-expanded={showSettings}
+              >
+                <Settings2 size={14} />
+                Настройки точки
+              </button>
+
+              <Collapsible isOpen={showSettings}>
+              <div className="space-y-3.5">
               <div>
                 <label className="ozon-label">Заметки</label>
                 <textarea
@@ -353,6 +369,8 @@ export function CheckpointCard({
                   </button>
                 )}
               </div>
+              </div>
+              </Collapsible>
             </div>
       </Collapsible>
     </motion.article>
