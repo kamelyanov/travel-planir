@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { format, parse } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, MoreHorizontal, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
+import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Coffee, Copy, Flag, MoreHorizontal, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
 import { formatDuration, getRouteFeasibility, getTripSummary, hasEventTimeError } from '../../utils/timeUtils'
 import { useNow } from '../../hooks/useNow'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
@@ -30,7 +30,9 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
   const now = useNow()
   const feasibility = getRouteFeasibility(trip.routes || [], { direction, now })
   const missingEventTime = hasEventTimeError(trip.routes || [], direction)
-  const isLowBuffer = summary.arrivalBufferMinutes < 10
+  const isLate = summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 0
+  const shownBufferMinutes = summary.actualArrivalBufferMinutes ?? summary.arrivalBufferMinutes
+  const isLowBuffer = !isLate && shownBufferMinutes < 10
   const leaveFlash = useFlashOnChange(summary.leaveTime)
   const startFlash = useFlashOnChange(summary.startTime)
   const arriveFlash = useFlashOnChange(summary.endTime)
@@ -162,8 +164,8 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
               {summary.endTime || '--:--'}
             </div>
             {summary.eventTime && (
-              <div className="text-[11px] text-emerald-200 mt-1.5 tnum">
-                Событие: {summary.eventTime} · запас {summary.arrivalBufferMinutes} мин
+              <div className={`text-[11px] mt-1.5 tnum ${isLate ? 'text-red-300 font-semibold' : 'text-emerald-200'}`}>
+                Событие: {summary.eventTime} · {isLate ? `опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes)}` : `запас ${shownBufferMinutes} мин`}
               </div>
             )}
             <div className="text-xs text-slate-400 mt-2 truncate">
@@ -183,17 +185,39 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
               <Clock3 size={11} className="text-slate-400" />
               В пути {formatDuration(summary.travelMinutes + summary.waitMinutes)}
             </span>
+            {summary.eventTime && (
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg tnum border ${
-                isLowBuffer
-                  ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold'
-                  : 'bg-slate-800 text-slate-200 border-transparent'
+                isLate
+                  ? 'bg-red-400/15 text-red-200 border-red-400/40 font-semibold'
+                  : isLowBuffer
+                    ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold'
+                    : 'bg-slate-800 text-slate-200 border-transparent'
               }`}
-              title={isLowBuffer ? 'Запас меньше 10 минут — высокий риск опоздать' : 'Запас перед событием'}
+              title={isLate ? 'Прибытие позже события' : isLowBuffer ? 'Запас меньше 10 минут — высокий риск опоздать' : 'Запас перед событием'}
             >
-              {isLowBuffer && <TriangleAlert size={11} className="text-amber-300" />}
-              Запас {summary.arrivalBufferMinutes} мин{isLowBuffer ? ' · риск опоздать' : ''}
+              {(isLowBuffer || isLate) && <TriangleAlert size={11} className={isLate ? 'text-red-300' : 'text-amber-300'} />}
+              {isLate ? `Опоздание на ${formatDuration(-shownBufferMinutes)}` : `Запас ${shownBufferMinutes} мин${isLowBuffer ? ' · риск опоздать' : ''}`}
             </span>
+            )}
+          </div>
+        )}
+
+        {summary.stops?.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] print-hidden">
+            {summary.stops.map((stop) => (
+              <span
+                key={stop.id}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg tnum ${
+                  stop.hasConflict ? 'bg-red-400/15 text-red-200 font-semibold' : 'bg-slate-800 text-slate-200'
+                }`}
+              >
+                <Coffee size={11} className={stop.hasConflict ? 'text-red-300' : 'text-blue-300'} />
+                {stop.name}: {stop.hasConflict
+                  ? `максимум ${formatDuration(stop.maxStayMinutes)}`
+                  : `${formatDuration(stop.stayMinutes)}${stop.maxStayMinutes > stop.stayMinutes ? ` · можно до ${formatDuration(stop.maxStayMinutes)}` : ''}`}
+              </span>
+            ))}
           </div>
         )}
 
@@ -301,7 +325,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/60 hover:bg-slate-700 text-slate-300 transition-colors"
               >
                 <AlarmClock size={12} className="text-slate-400" />
-                {isBackward ? 'Рейс или событие задержано?' : 'Выехали позже или раньше?'}
+                {isBackward ? 'Событие начинается позже?' : 'Выехали позже или раньше?'}
               </button>
             ) : (
               <div className="flex items-center justify-between gap-2 flex-wrap rounded-inner bg-slate-800/60 border border-slate-800 px-3 py-2">

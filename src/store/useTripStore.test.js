@@ -24,7 +24,7 @@ describe('useTripStore trip management actions', () => {
 
   it('creates a trip from template, shifts schedule, duplicates and updates currency', () => {
     const store = useTripStore.getState()
-    const trip = store.createTripFromTemplate('airport-departure', { isDemo: true })
+    const trip = store.createTripFromTemplate('arrive-by', { isDemo: true })
     expect(useTripStore.getState().activeTripId).toBe(trip.id)
     expect(getTripSummary(useTripStore.getState().getActiveTrip()).leaveTime).toBe('09:25')
 
@@ -46,7 +46,7 @@ describe('useTripStore trip management actions', () => {
   })
 
   it('pins a single time field and restores deleted routes and trips via undo', () => {
-    const trip = useTripStore.getState().createTripFromTemplate('airport-departure', { isDemo: true })
+    const trip = useTripStore.getState().createTripFromTemplate('arrive-by', { isDemo: true })
     const station = trip.routes[1]
 
     useTripStore.getState().pinRouteField(trip.id, station.id, 'arrival')

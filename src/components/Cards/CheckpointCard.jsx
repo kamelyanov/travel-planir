@@ -76,6 +76,13 @@ export function CheckpointCard({
   const stayDuration = route.stayDuration || 0
   const isDurationFixed = route.fixedField?.includes('duration') || false
   const remainingMinutes = timingInsight ? timingInsight.maxStayMinutes - stayDuration : null
+  const stayLimitLabel = timingInsight
+    ? timingInsight.hasConflict
+      ? ` · максимум ${formatDuration(timingInsight.maxStayMinutes)}`
+      : timingInsight.maxStayMinutes > stayDuration
+        ? ` · можно до ${formatDuration(timingInsight.maxStayMinutes)}`
+        : ''
+    : ''
 
   const setStayDuration = (value) => {
     onUpdate(tripId, route.id, { stayDuration: Math.max(0, Math.round(value) || 0) })
@@ -176,7 +183,7 @@ export function CheckpointCard({
                   : 'Начало маршрута'
                 : isFinish
                   ? 'Фактическое прибытие и время события'
-                  : `Пребывание: ${formatDuration(stayDuration)}`}
+                  : `Пребывание: ${formatDuration(stayDuration)}${stayLimitLabel}`}
             </div>
           </button>
         )}
@@ -257,19 +264,34 @@ export function CheckpointCard({
                   onChange={setStayDuration}
                 />
               )}
-              {!isFinish && timingInsight && (
-                <p className={`text-[11px] leading-relaxed -mt-1.5 ${
-                  timingInsight.hasConflict ? 'text-red-600 font-semibold' : 'text-ozon-text-secondary'
-                }`}>
-                  {timingInsight.hasConflict
-                    ? `Не хватает ${formatDuration(Math.abs(remainingMinutes))} до жёсткого дедлайна. Можно провести максимум ${formatDuration(timingInsight.maxStayMinutes)}.`
-                    : `До жёсткого дедлайна можно провести ${formatDuration(timingInsight.maxStayMinutes)} · запас ${formatDuration(remainingMinutes)}.`}
-                </p>
+              {!isFinish && timingInsight && (!isStart || timingInsight.hasConflict) && (
+                <div className="-mt-1.5 space-y-1.5">
+                  <p className={`text-[11px] leading-relaxed ${
+                    timingInsight.hasConflict ? 'text-red-600 font-semibold' : 'text-ozon-text-secondary'
+                  }`}>
+                    {timingInsight.hasConflict
+                      ? `Не хватает ${formatDuration(Math.abs(remainingMinutes))} до жёсткого дедлайна. Можно провести максимум ${formatDuration(timingInsight.maxStayMinutes)}.`
+                      : timingInsight.maxStayMinutes > stayDuration
+                        ? `Можно провести до ${formatDuration(timingInsight.maxStayMinutes)} · свободный запас ${formatDuration(remainingMinutes)}.`
+                        : direction === 'backward'
+                          ? 'Столько времени получается при текущем выходе из дома. Выйдете раньше — времени здесь будет больше.'
+                          : 'Впритык к дедлайну, без свободного запаса.'}
+                  </p>
+                  {timingInsight.maxStayMinutes !== stayDuration && (
+                    <button
+                      type="button"
+                      onClick={() => setStayDuration(timingInsight.maxStayMinutes)}
+                      className="ozon-btn-secondary text-[11px] py-1.5 px-2.5"
+                    >
+                      Поставить максимум · {formatDuration(timingInsight.maxStayMinutes)}
+                    </button>
+                  )}
+                </div>
               )}
               {!isStart && !isFinish && (
                 <div className="-mt-1.5 space-y-1.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] text-ozon-text-secondary">Буфер на пересадку:</span>
+                    <span className="text-[10px] text-ozon-text-secondary">Добавить время:</span>
                     {[5, 10, 15].map((extra) => (
                       <button
                         key={extra}
@@ -284,8 +306,8 @@ export function CheckpointCard({
                   {stayDuration < 5 && (
                     <p className="text-[11px] text-amber-600">
                       {stayDuration === 0
-                        ? 'Пересадка без запаса: следующий участок начинается сразу после прибытия.'
-                        : `Короткая пересадка (${stayDuration} мин) — на стыковку может не хватить времени.`}
+                        ? 'Точка без остановки: следующий участок начинается сразу после прибытия.'
+                        : `Очень короткая остановка (${stayDuration} мин) — по плану здесь почти нет времени.`}
                     </p>
                   )}
                 </div>
@@ -294,7 +316,7 @@ export function CheckpointCard({
               {isFinish && (
                 <div className={`rounded-inner bg-blue-50/70 border p-3 space-y-3 ${eventTimeError ? 'border-red-300' : 'border-blue-100'}`}>
                   <DateTimeField
-                    label="Время события (например, вылет)"
+                    label="Время события"
                     dateValue={route.eventDate || route.dates.startDate}
                     timeValue={route.eventTime}
                     onDateChange={(value) => updateEventPart('eventDate', value)}
@@ -303,7 +325,7 @@ export function CheckpointCard({
                     errorMessage={eventTimeError ? 'Укажите время события, чтобы рассчитать маршрут в режиме «К прибытию».' : ''}
                   />
                   <DurationStepper
-                    label="Запас на регистрацию / контроль"
+                    label="Запас перед событием"
                     value={route.preEventBufferMinutes || 0}
                     onChange={(value) => onUpdate(tripId, route.id, { preEventBufferMinutes: value })}
                     ariaLabel="Запас перед событием в минутах"

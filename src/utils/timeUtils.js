@@ -328,8 +328,12 @@ export function applyRouteUpdates(route, updates) {
   const end = getRouteEnd(next)
 
   if (updates.stayDuration !== undefined && start) {
-    const departure = addMinutes(start, Math.max(0, next.stayDuration || 0))
-    setRouteDateTime(next, 'end', departure)
+    const stay = Math.max(0, next.stayDuration || 0)
+    if (next.fixedField.includes('departure') && end) {
+      setRouteDateTime(next, 'start', addMinutes(end, -stay))
+    } else {
+      setRouteDateTime(next, 'end', addMinutes(start, stay))
+    }
   } else if (updates.dates && start && end) {
     const startChanged = updates.dates.startDate !== undefined || updates.dates.startTime !== undefined
     const endChanged = updates.dates.endDate !== undefined || updates.dates.endTime !== undefined
@@ -370,14 +374,6 @@ function recalculateForwardRoute(route, isLast = false) {
     }
   }
   syncWaitMinutes(route)
-
-  if (isLast) {
-    const event = getEventDateTime(route)
-    const arrival = getRouteStart(route)
-    if (event && arrival) {
-      route.waitMinutes = Math.max(0, differenceInMinutes(addMinutes(event, -getPreEventBufferMinutes(route)), arrival))
-    }
-  }
 }
 
 export function cascadeRecalculate(routes, changedIndex) {
@@ -439,11 +435,6 @@ function recalculateBackwardRoute(updated, index) {
     if (!nextRoute.fixedField.includes('arrival')) {
       setRouteDateTime(nextRoute, 'start', actualNextArrival)
     }
-    const nextReady = getRouteReady(nextRoute)
-    const nextEnd = getRouteEnd(nextRoute)
-    nextRoute.waitMinutes = nextReady && nextEnd
-      ? Math.max(0, differenceInMinutes(nextEnd, nextReady))
-      : 0
   }
 
   if (!route.fixedField.includes('arrival') && departure) {
@@ -503,6 +494,19 @@ export function getTripSummary(trip) {
   const travelMinutes = routes.slice(0, -1).reduce((sum, route) => sum + getTravelDurationMinutes(route), 0)
   const waitMinutes = routes.reduce((sum, route) => sum + getWaitMinutes(route), 0)
   const totalCost = routes.reduce((sum, route) => sum + normalizeMinutes(route.cost, 0), 0)
+  const event = getEventDateTime(last)
+  const actualArrivalBufferMinutes = event && arrival ? differenceInMinutes(event, arrival) : null
+  const insights = getRouteTimingInsights(routes)
+  const stops = routes
+    .map((route, index) => ({ route, insight: insights[index] }))
+    .filter(({ route }) => route.pointType !== 'start' && route.pointType !== 'finish')
+    .map(({ route, insight }) => ({
+      id: route.id,
+      name: route.destination?.name || 'Точка',
+      stayMinutes: normalizeMinutes(route.stayDuration, 0),
+      maxStayMinutes: insight ? insight.maxStayMinutes : null,
+      hasConflict: Boolean(insight?.hasConflict),
+    }))
 
   return {
     origin: first?.destination?.name || 'Точка старта',
@@ -516,6 +520,8 @@ export function getTripSummary(trip) {
     eventDate: last?.eventDate || '',
     eventTime: last?.eventTime || '',
     arrivalBufferMinutes: getPreEventBufferMinutes(last),
+    actualArrivalBufferMinutes,
+    stops,
     totalMinutes,
     travelMinutes,
     waitMinutes,

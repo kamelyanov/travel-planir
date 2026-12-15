@@ -62,7 +62,7 @@ export function TimelineView() {
 
         <button
           type="button"
-          onClick={() => createTripFromTemplate('airport-departure', { isDemo: true })}
+          onClick={() => createTripFromTemplate('arrive-by', { isDemo: true })}
           className="w-full flex items-center justify-center gap-2 py-3.5 rounded-inner bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
         >
           <PlayCircle size={16} />
@@ -109,6 +109,22 @@ export function TimelineView() {
   const suggestions = hasDeadlineConflict ? getConflictSuggestions(routes, timingInsights, direction) : null
   const feasibility = getRouteFeasibility(routes, { direction, now })
 
+  const anchorShiftButton = suggestions && (
+    <button
+      type="button"
+      onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
+      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+        suggestions.stayFix
+          ? 'bg-white border border-amber-300 text-amber-900 hover:border-amber-500'
+          : 'bg-amber-600 text-white hover:bg-amber-700'
+      }`}
+    >
+      {direction === 'backward'
+        ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
+        : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
+    </button>
+  )
+
   const getFeasibilityConflict = (index) => {
     if (!feasibility.hasConflict || feasibility.conflictingRouteIndex !== index) return null
     const startTime = routes[0]?.dates?.startTime || '--:--'
@@ -144,7 +160,7 @@ export function TimelineView() {
           <Sparkles size={18} className="text-ozon-accent flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
             <strong className="block font-semibold mb-0.5">Это демо-маршрут</strong>
-            Поменяйте время вылета или длительность поездки в карточках ниже —
+            Поменяйте время события или длительность поездки в карточках ниже —
             время выхода из дома пересчитается само. Так и с вашим маршрутом.
           </div>
           <button type="button" onClick={() => setDismissedDemoHint(true)} className="text-ozon-accent hover:text-blue-800" aria-label="Закрыть подсказку">
@@ -168,15 +184,17 @@ export function TimelineView() {
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
             {suggestions && (
               <div className="flex gap-1.5 flex-wrap mt-2">
-                <button
-                  type="button"
-                  onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 transition-colors"
-                >
-                  {direction === 'backward'
-                    ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
-                    : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
-                </button>
+                {suggestions.stayFix && (
+                  <button
+                    type="button"
+                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 transition-colors"
+                  >
+                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
+                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
+                  </button>
+                )}
+                {!suggestions.stayFix && anchorShiftButton}
                 {suggestions.stayFix && !showConflictOptions && (
                   <button
                     type="button"
@@ -186,16 +204,7 @@ export function TimelineView() {
                     Ещё варианты
                   </button>
                 )}
-                {suggestions.stayFix && showConflictOptions && (
-                  <button
-                    type="button"
-                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
-                  >
-                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
-                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
-                  </button>
-                )}
+                {suggestions.stayFix && showConflictOptions && anchorShiftButton}
               </div>
             )}
           </div>

@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultRoute, instantiateTemplate } from '../lib/tripFactory'
 import {
+  applyRouteUpdates,
   createDateTime,
   getRouteFeasibility,
   getRouteTimingInsights,
   getTripSummary,
   hasEventTimeError,
   normalizeTravelDuration,
+  recalculateRoutes,
   shiftTripSchedule,
   snapToSchedule,
 } from './timeUtils'
 
 describe('timeUtils scheduling and cascades', () => {
-  it('calculates backward airport route with preparation, buffer and 20-min headway', () => {
-    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+  it('calculates backward deadline route with preparation, buffer and 20-min headway', () => {
+    const trip = instantiateTemplate('arrive-by', { isDemo: true })
     const summary = getTripSummary(trip)
 
     expect(summary.eventTime).toBe('12:00')
@@ -25,8 +27,8 @@ describe('timeUtils scheduling and cascades', () => {
     expect(summary.waitMinutes).toBe(0)
   })
 
-  it('shifts backward schedule when the flight is delayed by 35 minutes', () => {
-    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+  it('shifts backward schedule when the event is delayed by 35 minutes', () => {
+    const trip = instantiateTemplate('arrive-by', { isDemo: true })
     const shifted = shiftTripSchedule(trip.routes, 35, 'backward')
     const summary = getTripSummary({ ...trip, routes: shifted })
 
@@ -83,7 +85,7 @@ describe('timeUtils scheduling and cascades', () => {
   })
 
   it('detects backward start pushed into the past or before the 05:00 lower bound', () => {
-    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const trip = instantiateTemplate('arrive-by', { isDemo: true })
     const date = trip.routes[0].dates.startDate
     const now = new Date(`${date}T08:30:00`)
 
@@ -107,7 +109,7 @@ describe('timeUtils scheduling and cascades', () => {
   })
 
   it('requires an event time in backward mode instead of silently falling back', () => {
-    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const trip = instantiateTemplate('arrive-by', { isDemo: true })
     const missingEvent = trip.routes.map((route, index) => index === trip.routes.length - 1
       ? { ...route, eventTime: '' }
       : route
@@ -117,8 +119,7 @@ describe('timeUtils scheduling and cascades', () => {
     expect(hasEventTimeError(missingEvent, 'forward')).toBe(false)
   })
 
-  it('snaps times to schedule anchors in both directions and migrates legacy durations', () => {
-    const route = { headwayMinutes: 15, scheduleAnchorTime: '05:05' }
+  it('snaps times to schedule anchors in both directions and migrates legacy durations', () => {    const route = { headwayMinutes: 15, scheduleAnchorTime: '05:05' }
     const base = createDateTime('2026-12-13', '10:10')
     expect(snapToSchedule(route, base, 'forward').getHours()).toBe(10)
     expect(snapToSchedule(route, base, 'forward').getMinutes()).toBe(20)
@@ -131,7 +132,7 @@ describe('timeUtils scheduling and cascades', () => {
 import { getLiveStatus } from './timeUtils'
 
 describe('getLiveStatus', () => {
-  const trip = instantiateTemplate('airport-departure', { isDemo: true })
+  const trip = instantiateTemplate('arrive-by', { isDemo: true })
   // Demo timing: ready 09:05, leave 09:25, arrive 10:30, event 12:00 — on the trip's own date.
   const tripDate = trip.routes[0].dates.startDate
   const at = (time) => new Date(`${tripDate}T${time}:00`)
@@ -164,5 +165,76 @@ describe('getLiveStatus', () => {
     const status = getLiveStatus(trip, at('13:00'))
     expect(status.phase).toBe('finished')
     expect(status.countdownMinutes).toBeNull()
+  })
+})
+
+describe('free time before an event', () => {
+  it('offers a coffee-before-event template with a per-stop answer', () => {
+    const trip = instantiateTemplate('free-time')
+    const summary = getTripSummary(trip)
+
+    expect(summary.eventTime).toBe('19:00')
+    expect(summary.startTime).toBe('16:40')
+    expect(summary.leaveTime).toBe('16:50')
+    expect(summary.endTime).toBe('18:30')
+    expect(summary.actualArrivalBufferMinutes).toBe(30)
+    expect(summary.stops).toHaveLength(1)
+    expect(summary.stops[0]).toMatchObject({ name: 'Остановка', stayMinutes: 60, maxStayMinutes: 60, hasConflict: false })
+  })
+
+  it('keeps schedule wait on the outgoing route and reports the actual event buffer', () => {
+    const routes = recalculateRoutes([
+      createDefaultRoute({
+        destination: { name: 'Дом' },
+        pointType: 'start',
+        stayDuration: 0,
+        travelDuration: 15,
+      }),
+      createDefaultRoute({
+        destination: { name: 'Кофейня' },
+        pointType: 'normal',
+        stayDuration: 60,
+        travelDuration: 25,
+        headwayMinutes: 20,
+      }),
+      createDefaultRoute({
+        destination: { name: 'Стадион' },
+        pointType: 'finish',
+        eventDate: '2026-12-16',
+        eventTime: '19:00',
+        preEventBufferMinutes: 30,
+      }),
+    ], 'backward')
+    const summary = getTripSummary({ routes })
+
+    expect(routes[1].dates.endTime).toBe('18:00')
+    expect(summary.endTime).toBe('18:25')
+    expect(summary.actualArrivalBufferMinutes).toBe(35)
+    expect(summary.waitMinutes).toBe(0)
+    expect(routes[1].waitMinutes).toBe(0)
+    expect(routes[2].waitMinutes).toBe(0)
+  })
+
+  it('reports a negative actual buffer when arrival is later than the event', () => {
+    const trip = instantiateTemplate('free-time')
+    const lateRoutes = trip.routes.map((route, index) => index === trip.routes.length - 1
+      ? { ...route, dates: { ...route.dates, startTime: '19:10' } }
+      : route
+    )
+    expect(getTripSummary({ ...trip, routes: lateRoutes }).actualArrivalBufferMinutes).toBe(-10)
+  })
+
+  it('keeps a pinned departure when the stay duration is reduced', () => {
+    const route = createDefaultRoute({
+      pointType: 'start',
+      stayDuration: 10,
+      fixedField: ['departure'],
+      dates: { startDate: '2026-12-16', startTime: '16:50', endDate: '2026-12-16', endTime: '17:00' },
+    })
+    const updated = applyRouteUpdates(route, { stayDuration: 0 })
+
+    expect(updated.dates.endTime).toBe('17:00')
+    expect(updated.dates.startTime).toBe('17:00')
+    expect(updated.stayDuration).toBe(0)
   })
 })
