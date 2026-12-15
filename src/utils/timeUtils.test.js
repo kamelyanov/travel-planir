@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createDefaultRoute, instantiateTemplate } from '../lib/tripFactory'
 import {
   createDateTime,
+  getRouteFeasibility,
   getRouteTimingInsights,
   getTripSummary,
+  hasEventTimeError,
   normalizeTravelDuration,
   shiftTripSchedule,
   snapToSchedule,
@@ -78,6 +80,41 @@ describe('timeUtils scheduling and cascades', () => {
     expect(insights[0].hasConflict).toBe(true)
     expect(insights[0].maxStayMinutes).toBe(28)
     expect(insights[0].slackMinutes).toBe(-17)
+  })
+
+  it('detects backward start pushed into the past or before the 05:00 lower bound', () => {
+    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const date = trip.routes[0].dates.startDate
+    const now = new Date(`${date}T08:30:00`)
+
+    const beforeConflict = getRouteFeasibility(trip.routes, { direction: 'backward', now })
+    expect(beforeConflict.hasConflict).toBe(false)
+
+    const lateNow = getRouteFeasibility(trip.routes, { direction: 'backward', now: new Date(`${date}T10:05:00`) })
+    expect(lateNow.hasConflict).toBe(true)
+    expect(lateNow.reason).toBe('past')
+    expect(lateNow.shortfallMinutes).toBe(60)
+    expect(lateNow.conflictingRouteIndex).toBe(0)
+
+    const earlyRoutes = trip.routes.map((route, index) => index === 0
+      ? { ...route, dates: { ...route.dates, startTime: '04:20' } }
+      : route
+    )
+    const early = getRouteFeasibility(earlyRoutes, { direction: 'backward', now: new Date(`${date}T00:30:00`) })
+    expect(early.hasConflict).toBe(true)
+    expect(early.reason).toBe('lower-bound')
+    expect(early.shortfallMinutes).toBe(40)
+  })
+
+  it('requires an event time in backward mode instead of silently falling back', () => {
+    const trip = instantiateTemplate('airport-departure', { isDemo: true })
+    const missingEvent = trip.routes.map((route, index) => index === trip.routes.length - 1
+      ? { ...route, eventTime: '' }
+      : route
+    )
+    expect(hasEventTimeError(trip.routes, 'backward')).toBe(false)
+    expect(hasEventTimeError(missingEvent, 'backward')).toBe(true)
+    expect(hasEventTimeError(missingEvent, 'forward')).toBe(false)
   })
 
   it('snaps times to schedule anchors in both directions and migrates legacy durations', () => {

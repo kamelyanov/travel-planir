@@ -2,6 +2,7 @@ import { format, parse, isValid, addMinutes, differenceInMinutes, isSameDay, sta
 
 const DEFAULT_TRAVEL_MINUTES = 60
 const DEFAULT_STAY_MINUTES = 60
+export const MIN_START_HOUR = 5
 
 export function formatTime(dateStr) {
   if (!dateStr) return '--:--'
@@ -224,6 +225,57 @@ export function getTimeConflicts(routes) {
   return routes
     .map((_, index) => (hasTimeConflict(routes, index) || insights[index]?.hasConflict ? index : -1))
     .filter((index) => index >= 0)
+}
+
+export function hasEventTimeError(routes, direction = 'forward') {
+  if (direction !== 'backward' || routes.length === 0) return false
+  return !getEventDateTime(routes[routes.length - 1])
+}
+
+export function getRouteFeasibility(routes, { direction = 'forward', now = new Date(), minStartHour = MIN_START_HOUR } = {}) {
+  const insights = getRouteTimingInsights(routes)
+  let shortfallMinutes = 0
+  let conflictingRouteIndex = -1
+  let reason = null
+
+  insights.forEach((insight, index) => {
+    if (insight?.hasConflict && -insight.slackMinutes > shortfallMinutes) {
+      shortfallMinutes = -insight.slackMinutes
+      conflictingRouteIndex = index
+      reason = 'deadline'
+    }
+  })
+
+  if (direction === 'backward' && routes.length > 0) {
+    const start = getRouteStart(routes[0])
+    if (start) {
+      const lowerBound = new Date(start)
+      lowerBound.setHours(minStartHour, 0, 0, 0)
+      if (now && start < now) {
+        const pastMinutes = differenceInMinutes(now, start)
+        if (pastMinutes > shortfallMinutes) {
+          shortfallMinutes = pastMinutes
+          conflictingRouteIndex = 0
+          reason = 'past'
+        }
+      }
+      if (start < lowerBound) {
+        const earlyMinutes = differenceInMinutes(lowerBound, start)
+        if (earlyMinutes > shortfallMinutes) {
+          shortfallMinutes = earlyMinutes
+          conflictingRouteIndex = 0
+          reason = 'lower-bound'
+        }
+      }
+    }
+  }
+
+  return {
+    hasConflict: conflictingRouteIndex >= 0,
+    shortfallMinutes,
+    conflictingRouteIndex,
+    reason,
+  }
 }
 
 export function shouldCalculateTravelDuration(prevRoute, nextRoute) {

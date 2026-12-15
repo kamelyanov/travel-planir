@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { format, parse } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, MoreHorizontal, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
-import { formatDuration, getTripSummary } from '../../utils/timeUtils'
+import { formatDuration, getRouteFeasibility, getTripSummary, hasEventTimeError } from '../../utils/timeUtils'
+import { useNow } from '../../hooks/useNow'
 import { copyTripSummary, exportTripToCalendar } from '../../lib/exportUtils'
 
 const CURRENCIES = ['₽', '$', '€', '₸', '¥']
@@ -21,9 +22,13 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
   const moreRef = useRef(null)
   const sentinelRef = useRef(null)
   const summary = getTripSummary(trip)
-  const isBackward = (trip.calcDirection || 'forward') === 'backward'
+  const direction = trip.calcDirection || 'forward'
+  const isBackward = direction === 'backward'
   const hasPreparation = summary.startTime !== summary.leaveTime
   const hasManualEdits = (trip.routes || []).some((route) => (route.fixedField?.length > 0) || route.isLocked)
+  const now = useNow()
+  const feasibility = getRouteFeasibility(trip.routes || [], { direction, now })
+  const missingEventTime = hasEventTimeError(trip.routes || [], direction)
 
   useEffect(() => {
     if (!showMore) return
@@ -92,6 +97,29 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             )}
           </div>
         </div>
+
+        {feasibility.hasConflict && (
+          <div className="mb-4 rounded-inner bg-red-500/15 border border-red-400/40 px-3.5 py-2.5 flex items-start gap-2.5" role="alert">
+            <TriangleAlert size={16} className="text-red-300 flex-shrink-0 mt-0.5" />
+            <div className="text-xs leading-relaxed text-red-100">
+              <strong className="font-semibold text-white">Маршрут не помещается: не хватает {formatDuration(feasibility.shortfallMinutes)}.</strong>{' '}
+              {feasibility.reason === 'past'
+                ? 'Расчётное время начала сборов уже прошло. Сдвиньте событие позже или сократите пребывание.'
+                : feasibility.reason === 'lower-bound'
+                  ? 'Расчётное начало сборов раньше 05:00. Сдвиньте событие позже или сократите пребывание.'
+                  : 'Не хватает времени до жёсткого дедлайна — проблемная точка отмечена красной рамкой ниже.'}
+            </div>
+          </div>
+        )}
+
+        {missingEventTime && (
+          <div className="mb-4 rounded-inner bg-amber-400/10 border border-amber-300/40 px-3.5 py-2.5 flex items-start gap-2.5" role="alert">
+            <TriangleAlert size={16} className="text-amber-300 flex-shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-amber-100">
+              Укажите <strong>время события</strong> в финишной точке ниже — без него расчёт в режиме «К прибытию» отключён.
+            </p>
+          </div>
+        )}
 
         <div className="flex items-center gap-3 sm:gap-6">
           <div className="flex-1 min-w-0">
@@ -185,7 +213,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             <button
               type="button"
               onClick={() => exportTripToCalendar(trip)}
-              disabled={!summary.hasSchedule}
+              disabled={!summary.hasSchedule || missingEventTime}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 transition-colors"
               title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
             >
@@ -220,7 +248,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                     <Printer size={12} />
                     Распечатать / PDF
                   </button>
-                  {hasManualEdits && (
+                  {hasManualEdits && !missingEventTime && (
                     <button
                       type="button"
                       onClick={() => { onRecalculate(); setShowMore(false) }}
@@ -301,7 +329,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
                   {conflictsCount}
                 </span>
               )}
-              {hasManualEdits && (
+              {hasManualEdits && !missingEventTime && (
                 <button
                   type="button"
                   onClick={onRecalculate}

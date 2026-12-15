@@ -70,7 +70,8 @@ export function TransitionCard({
           <button
             type="button"
             onClick={() => setDuration(duration - 15)}
-            className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-ozon-card-gray text-ozon-text-secondary transition-colors"
+            disabled={duration <= 0}
+            className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-ozon-card-gray text-ozon-text-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             title="Минус 15 минут"
           >
             <Minus size={12} />

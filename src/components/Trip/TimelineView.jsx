@@ -9,14 +9,16 @@ import { CheckpointCard } from '../Cards/CheckpointCard'
 import { TransitionCard } from '../Cards/TransitionCard'
 import { TemplateCards } from './TemplatePicker'
 import { POINT_TYPES } from '../../constants/themes'
-import { formatDuration, getRouteTimingInsights } from '../../utils/timeUtils'
+import { formatDuration, getRouteFeasibility, getRouteTimingInsights } from '../../utils/timeUtils'
 import { getConflictSuggestions } from '../../lib/conflictSuggestions'
+import { useNow } from '../../hooks/useNow'
 
 export function TimelineView() {
   const [dismissedConflict, setDismissedConflict] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [dismissedDemoHint, setDismissedDemoHint] = useState(false)
   const [showConflictOptions, setShowConflictOptions] = useState(false)
+  const now = useNow()
   const {
     trips,
     activeTripId,
@@ -31,8 +33,9 @@ export function TimelineView() {
     setRouteColorTheme,
     checkTimeConflicts,
     collapsedRoutes,
+    pinRouteField,
   } = useTripStore()
-  const { showConfirm } = useModalStore()
+  const { showConfirm, showToast } = useModalStore()
 
   const activeTrip = trips.find((t) => t.id === activeTripId)
 
@@ -103,12 +106,29 @@ export function TimelineView() {
   const hasDeadlineConflict = conflicts.some((id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict)
   const direction = activeTrip.calcDirection || 'forward'
   const suggestions = hasDeadlineConflict ? getConflictSuggestions(routes, timingInsights, direction) : null
+  const feasibility = getRouteFeasibility(routes, { direction, now })
+
+  const getFeasibilityConflict = (index) => {
+    if (!feasibility.hasConflict || feasibility.conflictingRouteIndex !== index) return null
+    const startTime = routes[0]?.dates?.startTime || '--:--'
+    const shortfall = formatDuration(feasibility.shortfallMinutes)
+    if (feasibility.reason === 'past') {
+      return { message: `Маршрут не помещается: начало сборов ${startTime} уже прошло (не хватает ${shortfall}).` }
+    }
+    if (feasibility.reason === 'lower-bound') {
+      return { message: `Начало сборов ${startTime} раньше 05:00 — сократите пребывание или сдвиньте событие позже.` }
+    }
+    return { message: `Не хватает ${shortfall} до жёсткого дедлайна.` }
+  }
 
   const handleResetTrip = () => {
     showConfirm(
       'Сбросить маршрут?',
-      'Это действие нельзя отменить. Все точки маршрута будут удалены.',
-      () => deleteTrip(activeTripId)
+      'Все точки маршрута будут удалены. После сброса можно нажать «Отменить» в уведомлении.',
+      () => {
+        deleteTrip(activeTripId)
+        showToast('Маршрут удалён')
+      }
     )
   }
 
@@ -205,7 +225,8 @@ export function TimelineView() {
           {routes.map((route, index) => {
             const isFirst = index === 0
             const isLast = index === routes.length - 1
-            const hasConflict = conflicts.includes(route.id)
+            const feasibilityConflict = getFeasibilityConflict(index)
+            const hasConflict = conflicts.includes(route.id) || Boolean(feasibilityConflict)
             const isCollapsed = !!collapsedRoutes[route.id]
             const timingInsight = timingInsights[index]
 
@@ -235,9 +256,12 @@ export function TimelineView() {
                       onAddRouteAfter={(tripId, refId) => addRoute(tripId, {}, refId, 'after')}
                       onDelete={deleteRoute}
                       onToggleLock={toggleRouteLock}
+                      onPinField={pinRouteField}
                       onUpdate={updateRoute}
                       onColorThemeChange={setRouteColorTheme}
                       hasConflict={hasConflict}
+                      feasibilityConflict={feasibilityConflict}
+                      direction={direction}
                       timingInsight={timingInsight}
                       isCollapsed={isCollapsed}
                     />

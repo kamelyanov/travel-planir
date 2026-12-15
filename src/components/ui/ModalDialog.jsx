@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertTriangle, Info, X } from 'lucide-react'
+import { AlertTriangle, Info, Pin, X } from 'lucide-react'
 import { useModalStore } from '../../store/useModalStore'
 
 export function ModalDialog() {
@@ -7,6 +7,7 @@ export function ModalDialog() {
 
   if (!modal) return null
   const isConfirm = modal.type === 'confirm'
+  const isPrimary = modal.tone === 'primary'
 
   return (
     <AnimatePresence>
@@ -29,8 +30,10 @@ export function ModalDialog() {
           aria-modal="true"
         >
           <div className="flex items-start gap-3 mb-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isConfirm ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-ozon-accent'}`}>
-              {isConfirm ? <AlertTriangle size={19} /> : <Info size={19} />}
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              isConfirm && !isPrimary ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-ozon-accent'
+            }`}>
+              {isConfirm ? (isPrimary ? <Pin size={19} /> : <AlertTriangle size={19} />) : <Info size={19} />}
             </div>
             <h3 className="text-base font-semibold text-ozon-text-primary leading-snug pt-1">
               {modal.title}
@@ -47,8 +50,12 @@ export function ModalDialog() {
                 <button type="button" onClick={closeModal} className="ozon-btn-secondary flex-1">
                   Отмена
                 </button>
-                <button type="button" onClick={confirm} className="ozon-btn-danger flex-1">
-                  Удалить
+                <button
+                  type="button"
+                  onClick={confirm}
+                  className={`${isPrimary ? 'ozon-btn-primary' : 'ozon-btn-danger'} flex-1`}
+                >
+                  {modal.confirmLabel}
                 </button>
               </>
             ) : (

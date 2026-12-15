@@ -46,6 +46,14 @@ function updateActiveTrip(trips, tripId, updater) {
   return trips.map((trip) => (trip.id === tripId ? updater(trip) : trip))
 }
 
+function getLockedFields(route) {
+  return [
+    'arrival',
+    ...(route.pointType !== POINT_TYPES.start && route.pointType !== POINT_TYPES.finish ? ['duration'] : []),
+    ...(route.pointType !== POINT_TYPES.finish ? ['departure'] : []),
+  ]
+}
+
 function seedChecklist(trip) {
   if (Array.isArray(trip.checklist)) return trip
   return {
@@ -230,7 +238,9 @@ export const useTripStore = create((set, get) => ({
       let routes
       if (trip.calcDirection === 'backward') {
         routes = normalizedUpdates.dates
-          ? cascadeRecalculateBackward(editedRoutes, changedIndex)
+          ? changedIndex === 0
+            ? cascadeRecalculate(editedRoutes, 0)
+            : cascadeRecalculateBackward(editedRoutes, changedIndex)
           : recalculateRoutes(editedRoutes, 'backward')
       } else {
         routes = cascadeRecalculate(editedRoutes, changedIndex)
@@ -266,15 +276,20 @@ export const useTripStore = create((set, get) => ({
       routes: trip.routes.map((route) => {
         if (route.id !== routeId) return route
         const isLocked = !route.isLocked
-        const fixedField = isLocked
-          ? [
-              'arrival',
-              ...(route.pointType !== POINT_TYPES.start && route.pointType !== POINT_TYPES.finish ? ['duration'] : []),
-              ...(route.pointType !== POINT_TYPES.finish ? ['departure'] : []),
-            ]
-          : []
-        return { ...route, isLocked, fixedField }
+        return { ...route, isLocked, fixedField: isLocked ? getLockedFields(route) : [] }
       }),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  pinRouteField: (tripId, routeId, field) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...trip,
+      routes: trip.routes.map((route) => route.id === routeId
+        ? { ...route, isLocked: true, fixedField: [...new Set([...(route.fixedField || []), field])] }
+        : route
+      ),
     }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },

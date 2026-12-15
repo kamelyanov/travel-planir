@@ -13,7 +13,8 @@ export function DurationStepper({ value, onChange, step = 15, label, hint, ariaL
           <button
             type="button"
             onClick={() => setDuration(duration - step)}
-            className="px-3 py-2.5 hover:bg-ozon-card-gray text-ozon-text-secondary transition-colors"
+            disabled={duration <= 0}
+            className="px-3 py-2.5 hover:bg-ozon-card-gray text-ozon-text-secondary transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             title={`Минус ${step} минут`}
           >
             <Minus size={14} />

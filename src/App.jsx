@@ -8,6 +8,7 @@ import { TimelineView } from './components/Trip/TimelineView'
 import { NowPanel } from './components/Trip/NowPanel'
 import { ChecklistCard } from './components/Trip/ChecklistCard'
 import { ModalDialog } from './components/ui/ModalDialog'
+import { Toast } from './components/ui/Toast'
 import { POINT_TYPES } from './constants/themes'
 
 function isChecklistRelevant(trip) {
@@ -48,6 +49,7 @@ function App() {
   return (
     <div className="min-h-screen bg-ozon-bg">
       <ModalDialog />
+      <Toast />
 
       <header className="sticky top-0 z-30 h-16 bg-ozon-bg/85 backdrop-blur-md border-b border-ozon-line/80">
         <div className="max-w-3xl mx-auto px-4 h-full flex items-center justify-between">
