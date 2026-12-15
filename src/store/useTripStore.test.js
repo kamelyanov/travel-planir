@@ -42,5 +42,29 @@ describe('useTripStore trip management actions', () => {
     expect(useTripStore.getState().activeTripId).toBe(copy.id)
     expect(copy.currency).toBe('$')
     expect(JSON.parse(localStorage.getItem('travel_trips_v2'))).toHaveLength(2)
+    expect(useTripStore.getState().lastSavedAt).toBeTypeOf('number')
+  })
+
+  it('pins a single time field and restores deleted routes and trips via undo', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('airport-departure', { isDemo: true })
+    const station = trip.routes[1]
+
+    useTripStore.getState().pinRouteField(trip.id, station.id, 'arrival')
+    const pinned = useTripStore.getState().getActiveTrip().routes[1]
+    expect(pinned.isLocked).toBe(true)
+    expect(pinned.fixedField).toEqual(['arrival'])
+
+    useTripStore.getState().deleteRoute(trip.id, station.id)
+    expect(useTripStore.getState().getActiveTrip().routes).toHaveLength(2)
+    expect(useTripStore.getState().undoLastDelete).toBeTypeOf('function')
+    useTripStore.getState().undoLastDelete()
+    expect(useTripStore.getState().getActiveTrip().routes).toHaveLength(3)
+    expect(useTripStore.getState().lastDeletedSnapshot).toBeNull()
+
+    useTripStore.getState().deleteTrip(trip.id)
+    expect(useTripStore.getState().getActiveTrip()).toBeNull()
+    useTripStore.getState().undoLastDelete()
+    expect(useTripStore.getState().activeTripId).toBe(trip.id)
+    expect(useTripStore.getState().getActiveTrip().routes).toHaveLength(3)
   })
 })

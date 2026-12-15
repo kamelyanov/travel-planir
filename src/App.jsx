@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { MoreHorizontal, Plane, Trash2 } from 'lucide-react'
+import { format } from 'date-fns'
+import { Check, MoreHorizontal, Plane, Trash2 } from 'lucide-react'
 import { useTripStore } from './store/useTripStore'
 import { useModalStore } from './store/useModalStore'
 import { TripHeader } from './components/Trip/TripHeader'
@@ -22,7 +23,7 @@ function isChecklistRelevant(trip) {
 }
 
 function App() {
-  const { trips, activeTripId, setTripDirection, recalculateTrip, shiftTrip, updateTripCurrency, checkTimeConflicts, clearAll } = useTripStore()
+  const { trips, activeTripId, lastSavedAt, setTripDirection, recalculateTrip, shiftTrip, updateTripCurrency, checkTimeConflicts, clearAll } = useTripStore()
   const { showConfirm } = useModalStore()
   const [showHeaderMenu, setShowHeaderMenu] = useState(false)
   const headerMenuRef = useRef(null)
@@ -61,9 +62,15 @@ function App() {
               <h1 className="text-sm font-bold tracking-tight text-ozon-text-primary leading-tight">
                 Travel Planner
               </h1>
-              <p className="text-[11px] text-ozon-text-secondary">
-                Точный расчёт времени выезда и прибытия
-              </p>
+              <div className="flex items-center gap-2 text-[11px] text-ozon-text-secondary">
+                <span className="hidden sm:inline">Точный расчёт времени выезда и прибытия</span>
+                {lastSavedAt && (
+                  <span className="inline-flex items-center gap-1 text-emerald-600 tnum whitespace-nowrap" role="status">
+                    <Check size={11} />
+                    Сохранено · {format(lastSavedAt, 'HH:mm')}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <div className="relative" ref={headerMenuRef}>

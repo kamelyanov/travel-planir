@@ -34,6 +34,7 @@ export function TimelineView() {
     checkTimeConflicts,
     collapsedRoutes,
     pinRouteField,
+    undoLastDelete,
   } = useTripStore()
   const { showConfirm, showToast } = useModalStore()
 
@@ -127,7 +128,7 @@ export function TimelineView() {
       'Все точки маршрута будут удалены. После сброса можно нажать «Отменить» в уведомлении.',
       () => {
         deleteTrip(activeTripId)
-        showToast('Маршрут удалён')
+        showToast('Маршрут удалён', { label: 'Отменить', onClick: undoLastDelete }, 6000)
       }
     )
   }
@@ -255,6 +256,7 @@ export function TimelineView() {
                       onAddRouteBefore={(tripId, refId) => addRoute(tripId, {}, refId, 'before')}
                       onAddRouteAfter={(tripId, refId) => addRoute(tripId, {}, refId, 'after')}
                       onDelete={deleteRoute}
+                      onUndoDelete={undoLastDelete}
                       onToggleLock={toggleRouteLock}
                       onPinField={pinRouteField}
                       onUpdate={updateRoute}

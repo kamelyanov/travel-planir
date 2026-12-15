@@ -1,4 +1,5 @@
 import { Pin } from 'lucide-react'
+import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 
 export function DateTimeField({
   label,
@@ -11,6 +12,8 @@ export function DateTimeField({
   timeError = false,
   errorMessage = '',
 }) {
+  const isFlashing = useFlashOnChange(timeValue)
+
   return (
     <div>
       {label && <label className="ozon-label">{label}</label>}
@@ -27,13 +30,13 @@ export function DateTimeField({
             type="time"
             value={timeValue || ''}
             onChange={(e) => onTimeChange(e.target.value)}
-            className={`ozon-input min-w-0 px-2 font-semibold ${timeError ? 'border-red-400 ring-2 ring-red-100' : ''}`}
+            className={`ozon-input min-w-0 px-2 font-semibold ${timeError ? 'border-red-400 ring-2 ring-red-100' : ''} ${isFlashing ? 'animate-flash-value' : ''}`}
             aria-label={label ? `${label}: время` : 'Время'}
             aria-invalid={timeError || undefined}
           />
         ) : (
           <div
-            className="ozon-time-readonly"
+            className={`ozon-time-readonly ${isFlashing ? 'animate-flash-value' : ''}`}
             onClick={onTimeClick}
             title={onTimeClick ? 'Рассчитывается автоматически · нажмите, чтобы закрепить время' : 'Рассчитывается автоматически'}
             aria-readonly="true"

@@ -4,6 +4,7 @@ import { ru } from 'date-fns/locale'
 import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Copy, Flag, MoreHorizontal, Play, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
 import { formatDuration, getRouteFeasibility, getTripSummary, hasEventTimeError } from '../../utils/timeUtils'
 import { useNow } from '../../hooks/useNow'
+import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 import { copyTripSummary, exportTripToCalendar } from '../../lib/exportUtils'
 
 const CURRENCIES = ['₽', '$', '€', '₸', '¥']
@@ -29,6 +30,10 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
   const now = useNow()
   const feasibility = getRouteFeasibility(trip.routes || [], { direction, now })
   const missingEventTime = hasEventTimeError(trip.routes || [], direction)
+  const isLowBuffer = summary.arrivalBufferMinutes < 10
+  const leaveFlash = useFlashOnChange(summary.leaveTime)
+  const startFlash = useFlashOnChange(summary.startTime)
+  const arriveFlash = useFlashOnChange(summary.endTime)
 
   useEffect(() => {
     if (!showMore) return
@@ -126,7 +131,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             <div className="font-semibold uppercase tracking-widest text-blue-300 text-[11px] mb-1">
               {isBackward && hasPreparation ? 'Начать сборы' : isBackward ? 'Выйти из дома' : 'Отправление'}
             </div>
-            <div className="font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl">
+            <div className={`font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl w-fit px-1 -ml-1 rounded-lg ${(isBackward && hasPreparation ? startFlash : leaveFlash) ? 'animate-flash-value' : ''}`}>
               {isBackward && hasPreparation ? summary.startTime || '--:--' : summary.leaveTime || '--:--'}
             </div>
             {hasPreparation && (
@@ -153,7 +158,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             <div className="font-semibold uppercase tracking-widest text-emerald-300 text-[11px] mb-1">
               Прибытие
             </div>
-            <div className="font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl">
+            <div className={`font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl w-fit ml-auto px-1 -mr-1 rounded-lg ${arriveFlash ? 'animate-flash-value' : ''}`}>
               {summary.endTime || '--:--'}
             </div>
             {summary.eventTime && (
@@ -167,6 +172,30 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onDirectionChange, o
             </div>
           </div>
         </div>
+
+        {summary.hasSchedule && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 tnum">
+              <Play size={11} className="text-blue-300" />
+              Выйти из дома в {summary.leaveTime || '--:--'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 tnum">
+              <Clock3 size={11} className="text-slate-400" />
+              В пути {formatDuration(summary.travelMinutes + summary.waitMinutes)}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg tnum border ${
+                isLowBuffer
+                  ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold'
+                  : 'bg-slate-800 text-slate-200 border-transparent'
+              }`}
+              title={isLowBuffer ? 'Запас меньше 10 минут — высокий риск опоздать' : 'Запас перед событием'}
+            >
+              {isLowBuffer && <TriangleAlert size={11} className="text-amber-300" />}
+              Запас {summary.arrivalBufferMinutes} мин{isLowBuffer ? ' · риск опоздать' : ''}
+            </span>
+          </div>
+        )}
 
         <div className="mt-5 pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs leading-relaxed text-slate-300">
