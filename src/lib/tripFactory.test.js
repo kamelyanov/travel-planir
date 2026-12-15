@@ -16,7 +16,7 @@ describe('tripFactory templates and duplication', () => {
   })
 
   it('duplicates a trip with new ids and keeps calculated schedule', () => {
-    const original = instantiateTemplate('airport-arrival')
+    const original = instantiateTemplate('depart-at')
     const copy = cloneTrip(original)
     expect(copy.id).not.toBe(original.id)
     expect(copy.title).toContain('(копия)')
@@ -26,17 +26,17 @@ describe('tripFactory templates and duplication', () => {
 })
 
 describe('exportUtils calendar and text summary', () => {
-  const trip = instantiateTemplate('airport-departure', { isDemo: true })
+  const trip = instantiateTemplate('arrive-by', { isDemo: true })
   trip.routes[0].cost = 450
   trip.routes[1].cost = 250
 
   it('generates ICS with preparation and departure alarms', () => {
     const ics = buildTripIcs(trip)
     expect(ics).toContain('BEGIN:VCALENDAR')
-    expect(ics).toContain('SUMMARY:Сборы: Дом')
+    expect(ics).toContain('SUMMARY:Сборы: Старт')
     expect(ics).toContain('TRIGGER:-PT15M')
     expect(ics).toContain('TRIGGER:-PT10M')
-    expect(ics).toContain('SUMMARY:Событие: Аэропорт')
+    expect(ics).toContain('SUMMARY:Событие: Место события')
   })
 
   it('builds a shareable text summary with budget and legs', () => {

@@ -38,12 +38,20 @@ const tripsData = (migratedTrips || initialTrips).map((trip) => ({
 const collapsedRoutesData = storage.loadCollapsedRoutes() || {}
 
 function persistTrips(trips, activeTripId) {
-  storage.saveTrips(trips)
-  return { trips, activeTripId }
+  const saved = storage.saveTrips(trips)
+  return { trips, activeTripId, lastSavedAt: saved ? Date.now() : null }
 }
 
 function updateActiveTrip(trips, tripId, updater) {
   return trips.map((trip) => (trip.id === tripId ? updater(trip) : trip))
+}
+
+function getLockedFields(route) {
+  return [
+    'arrival',
+    ...(route.pointType !== POINT_TYPES.start && route.pointType !== POINT_TYPES.finish ? ['duration'] : []),
+    ...(route.pointType !== POINT_TYPES.finish ? ['departure'] : []),
+  ]
 }
 
 function seedChecklist(trip) {
@@ -58,6 +66,8 @@ export const useTripStore = create((set, get) => ({
   trips: tripsData,
   activeTripId: tripsData.length > 0 ? tripsData[0].id : null,
   collapsedRoutes: collapsedRoutesData,
+  lastSavedAt: null,
+  lastDeletedSnapshot: null,
 
   getActiveTrip: () => {
     const { trips, activeTripId } = get()
@@ -96,12 +106,38 @@ export const useTripStore = create((set, get) => ({
 
   deleteTrip: (tripId) => {
     const { trips, activeTripId } = get()
+    const removedTrip = trips.find((t) => t.id === tripId)
     const updatedTrips = trips.filter((t) => t.id !== tripId)
     const nextActiveId = activeTripId === tripId
       ? (updatedTrips[0]?.id || null)
       : activeTripId
 
-    set({ ...persistTrips(updatedTrips, nextActiveId) })
+    set({
+      ...persistTrips(updatedTrips, nextActiveId),
+      lastDeletedSnapshot: removedTrip
+        ? { type: 'trip', trip: removedTrip, index: trips.indexOf(removedTrip), activeTripId }
+        : null,
+    })
+  },
+
+  undoLastDelete: () => {
+    const { trips, activeTripId, lastDeletedSnapshot } = get()
+    if (!lastDeletedSnapshot) return
+
+    let updatedTrips = trips
+    let nextActiveId = activeTripId
+    if (lastDeletedSnapshot.type === 'route') {
+      updatedTrips = updateActiveTrip(trips, lastDeletedSnapshot.tripId, (trip) => ({
+        ...trip,
+        routes: lastDeletedSnapshot.routes,
+      }))
+    } else if (lastDeletedSnapshot.type === 'trip') {
+      updatedTrips = [...trips]
+      updatedTrips.splice(Math.min(lastDeletedSnapshot.index, trips.length), 0, lastDeletedSnapshot.trip)
+      nextActiveId = lastDeletedSnapshot.activeTripId
+    }
+
+    set({ ...persistTrips(updatedTrips, nextActiveId), lastDeletedSnapshot: null })
   },
 
   setActiveTrip: (tripId) => {
@@ -230,7 +266,9 @@ export const useTripStore = create((set, get) => ({
       let routes
       if (trip.calcDirection === 'backward') {
         routes = normalizedUpdates.dates
-          ? cascadeRecalculateBackward(editedRoutes, changedIndex)
+          ? changedIndex === 0
+            ? cascadeRecalculate(editedRoutes, 0)
+            : cascadeRecalculateBackward(editedRoutes, changedIndex)
           : recalculateRoutes(editedRoutes, 'backward')
       } else {
         routes = cascadeRecalculate(editedRoutes, changedIndex)
@@ -244,6 +282,8 @@ export const useTripStore = create((set, get) => ({
 
   deleteRoute: (tripId, routeId) => {
     const { trips, activeTripId } = get()
+    const targetTrip = trips.find((t) => t.id === tripId)
+    const removedRoute = targetTrip?.routes.find((r) => r.id === routeId)
     const updatedTrips = trips
       .map((trip) => {
         if (trip.id !== tripId) return trip
@@ -256,7 +296,12 @@ export const useTripStore = create((set, get) => ({
       ? (updatedTrips[0]?.id || null)
       : activeTripId
 
-    set({ ...persistTrips(updatedTrips, nextActiveId) })
+    set({
+      ...persistTrips(updatedTrips, nextActiveId),
+      lastDeletedSnapshot: removedRoute
+        ? { type: 'route', tripId, routes: targetTrip.routes, routeName: removedRoute.destination?.name }
+        : null,
+    })
   },
 
   toggleRouteLock: (tripId, routeId) => {
@@ -266,15 +311,20 @@ export const useTripStore = create((set, get) => ({
       routes: trip.routes.map((route) => {
         if (route.id !== routeId) return route
         const isLocked = !route.isLocked
-        const fixedField = isLocked
-          ? [
-              'arrival',
-              ...(route.pointType !== POINT_TYPES.start && route.pointType !== POINT_TYPES.finish ? ['duration'] : []),
-              ...(route.pointType !== POINT_TYPES.finish ? ['departure'] : []),
-            ]
-          : []
-        return { ...route, isLocked, fixedField }
+        return { ...route, isLocked, fixedField: isLocked ? getLockedFields(route) : [] }
       }),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  pinRouteField: (tripId, routeId, field) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => ({
+      ...trip,
+      routes: trip.routes.map((route) => route.id === routeId
+        ? { ...route, isLocked: true, fixedField: [...new Set([...(route.fixedField || []), field])] }
+        : route
+      ),
     }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },
@@ -322,7 +372,7 @@ export const useTripStore = create((set, get) => ({
 
   clearAll: () => {
     storage.clearAll()
-    set({ trips: [], activeTripId: null, collapsedRoutes: {} })
+    set({ trips: [], activeTripId: null, collapsedRoutes: {}, lastSavedAt: null, lastDeletedSnapshot: null })
   },
 
   toggleCollapseRoute: (routeId) => {

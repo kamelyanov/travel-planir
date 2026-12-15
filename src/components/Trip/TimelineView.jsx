@@ -9,14 +9,16 @@ import { CheckpointCard } from '../Cards/CheckpointCard'
 import { TransitionCard } from '../Cards/TransitionCard'
 import { TemplateCards } from './TemplatePicker'
 import { POINT_TYPES } from '../../constants/themes'
-import { formatDuration, getRouteTimingInsights } from '../../utils/timeUtils'
+import { formatDuration, getRouteFeasibility, getRouteTimingInsights } from '../../utils/timeUtils'
 import { getConflictSuggestions } from '../../lib/conflictSuggestions'
+import { useNow } from '../../hooks/useNow'
 
 export function TimelineView() {
   const [dismissedConflict, setDismissedConflict] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [dismissedDemoHint, setDismissedDemoHint] = useState(false)
   const [showConflictOptions, setShowConflictOptions] = useState(false)
+  const now = useNow()
   const {
     trips,
     activeTripId,
@@ -31,8 +33,10 @@ export function TimelineView() {
     setRouteColorTheme,
     checkTimeConflicts,
     collapsedRoutes,
+    pinRouteField,
+    undoLastDelete,
   } = useTripStore()
-  const { showConfirm } = useModalStore()
+  const { showConfirm, showToast } = useModalStore()
 
   const activeTrip = trips.find((t) => t.id === activeTripId)
 
@@ -58,7 +62,7 @@ export function TimelineView() {
 
         <button
           type="button"
-          onClick={() => createTripFromTemplate('airport-departure', { isDemo: true })}
+          onClick={() => createTripFromTemplate('arrive-by', { isDemo: true })}
           className="w-full flex items-center justify-center gap-2 py-3.5 rounded-inner bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
         >
           <PlayCircle size={16} />
@@ -103,12 +107,45 @@ export function TimelineView() {
   const hasDeadlineConflict = conflicts.some((id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict)
   const direction = activeTrip.calcDirection || 'forward'
   const suggestions = hasDeadlineConflict ? getConflictSuggestions(routes, timingInsights, direction) : null
+  const feasibility = getRouteFeasibility(routes, { direction, now })
+
+  const anchorShiftButton = suggestions && (
+    <button
+      type="button"
+      onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
+      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+        suggestions.stayFix
+          ? 'bg-white border border-amber-300 text-amber-900 hover:border-amber-500'
+          : 'bg-amber-600 text-white hover:bg-amber-700'
+      }`}
+    >
+      {direction === 'backward'
+        ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
+        : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
+    </button>
+  )
+
+  const getFeasibilityConflict = (index) => {
+    if (!feasibility.hasConflict || feasibility.conflictingRouteIndex !== index) return null
+    const startTime = routes[0]?.dates?.startTime || '--:--'
+    const shortfall = formatDuration(feasibility.shortfallMinutes)
+    if (feasibility.reason === 'past') {
+      return { message: `Маршрут не помещается: начало сборов ${startTime} уже прошло (не хватает ${shortfall}).` }
+    }
+    if (feasibility.reason === 'lower-bound') {
+      return { message: `Начало сборов ${startTime} раньше 05:00 — сократите пребывание или сдвиньте событие позже.` }
+    }
+    return { message: `Не хватает ${shortfall} до жёсткого дедлайна.` }
+  }
 
   const handleResetTrip = () => {
     showConfirm(
       'Сбросить маршрут?',
-      'Это действие нельзя отменить. Все точки маршрута будут удалены.',
-      () => deleteTrip(activeTripId)
+      'Все точки маршрута будут удалены. После сброса можно нажать «Отменить» в уведомлении.',
+      () => {
+        deleteTrip(activeTripId)
+        showToast('Маршрут удалён', { label: 'Отменить', onClick: undoLastDelete }, 6000)
+      }
     )
   }
 
@@ -123,7 +160,7 @@ export function TimelineView() {
           <Sparkles size={18} className="text-ozon-accent flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
             <strong className="block font-semibold mb-0.5">Это демо-маршрут</strong>
-            Поменяйте время вылета или длительность поездки в карточках ниже —
+            Поменяйте время события или длительность поездки в карточках ниже —
             время выхода из дома пересчитается само. Так и с вашим маршрутом.
           </div>
           <button type="button" onClick={() => setDismissedDemoHint(true)} className="text-ozon-accent hover:text-blue-800" aria-label="Закрыть подсказку">
@@ -147,15 +184,17 @@ export function TimelineView() {
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
             {suggestions && (
               <div className="flex gap-1.5 flex-wrap mt-2">
-                <button
-                  type="button"
-                  onClick={() => shiftTrip(activeTripId, suggestions.anchorShiftMinutes)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 transition-colors"
-                >
-                  {direction === 'backward'
-                    ? `Перенести дедлайн на ${suggestions.anchorShiftMinutes} мин позже`
-                    : `Выехать на ${Math.abs(suggestions.anchorShiftMinutes)} мин раньше`}
-                </button>
+                {suggestions.stayFix && (
+                  <button
+                    type="button"
+                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 transition-colors"
+                  >
+                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
+                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
+                  </button>
+                )}
+                {!suggestions.stayFix && anchorShiftButton}
                 {suggestions.stayFix && !showConflictOptions && (
                   <button
                     type="button"
@@ -165,16 +204,7 @@ export function TimelineView() {
                     Ещё варианты
                   </button>
                 )}
-                {suggestions.stayFix && showConflictOptions && (
-                  <button
-                    type="button"
-                    onClick={() => updateRoute(activeTripId, suggestions.stayFix.routeId, { stayDuration: suggestions.stayFix.newStayMinutes })}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-medium hover:border-amber-500 transition-colors"
-                  >
-                    Сократить «{suggestions.stayFix.routeName}» на {suggestions.stayFix.reductionMinutes} мин
-                    {suggestions.stayFix.fullyResolves ? '' : ' (частично)'}
-                  </button>
-                )}
+                {suggestions.stayFix && showConflictOptions && anchorShiftButton}
               </div>
             )}
           </div>
@@ -205,7 +235,8 @@ export function TimelineView() {
           {routes.map((route, index) => {
             const isFirst = index === 0
             const isLast = index === routes.length - 1
-            const hasConflict = conflicts.includes(route.id)
+            const feasibilityConflict = getFeasibilityConflict(index)
+            const hasConflict = conflicts.includes(route.id) || Boolean(feasibilityConflict)
             const isCollapsed = !!collapsedRoutes[route.id]
             const timingInsight = timingInsights[index]
 
@@ -234,10 +265,14 @@ export function TimelineView() {
                       onAddRouteBefore={(tripId, refId) => addRoute(tripId, {}, refId, 'before')}
                       onAddRouteAfter={(tripId, refId) => addRoute(tripId, {}, refId, 'after')}
                       onDelete={deleteRoute}
+                      onUndoDelete={undoLastDelete}
                       onToggleLock={toggleRouteLock}
+                      onPinField={pinRouteField}
                       onUpdate={updateRoute}
                       onColorThemeChange={setRouteColorTheme}
                       hasConflict={hasConflict}
+                      feasibilityConflict={feasibilityConflict}
+                      direction={direction}
                       timingInsight={timingInsight}
                       isCollapsed={isCollapsed}
                     />

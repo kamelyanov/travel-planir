@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react'
 import { TimelineDot } from './TimelineDot'
 import { POINT_TYPES, TRANSPORT_TYPES } from '../../constants/themes'
+import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 
 export function TimelineItem({ route, isLast = false, hasConflict = false }) {
   const isStart = route.pointType === POINT_TYPES.start
@@ -13,11 +14,15 @@ export function TimelineItem({ route, isLast = false, hasConflict = false }) {
     : isFinish
       ? route.eventTime ? `событие ${route.eventTime}` : null
       : route.waitMinutes > 0 ? `ожидание ${route.waitMinutes} мин` : route.dates.endTime ? `до ${route.dates.endTime}` : null
+  const isFlashing = useFlashOnChange(`${primaryTime}|${secondaryTime}`)
 
   return (
     <div className="flex flex-col items-center h-full pt-4 relative group">
       <div className="text-center mb-2 px-0.5">
-        <div className={`text-xs font-bold tnum leading-tight ${hasConflict ? 'text-red-600' : 'text-ozon-text-primary'}`}>
+        <div
+          className={`text-xs font-bold tnum leading-tight w-fit mx-auto px-1 rounded ${isFlashing ? 'animate-flash-value' : ''} ${hasConflict ? 'text-red-600' : 'text-ozon-text-primary'}`}
+          title={hasConflict ? 'Конфликт времени в этой точке' : undefined}
+        >
           {primaryTime || '--:--'}
         </div>
         {secondaryTime && (

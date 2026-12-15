@@ -2,6 +2,7 @@ import { format, parse, isValid, addMinutes, differenceInMinutes, isSameDay, sta
 
 const DEFAULT_TRAVEL_MINUTES = 60
 const DEFAULT_STAY_MINUTES = 60
+export const MIN_START_HOUR = 5
 
 export function formatTime(dateStr) {
   if (!dateStr) return '--:--'
@@ -226,6 +227,57 @@ export function getTimeConflicts(routes) {
     .filter((index) => index >= 0)
 }
 
+export function hasEventTimeError(routes, direction = 'forward') {
+  if (direction !== 'backward' || routes.length === 0) return false
+  return !getEventDateTime(routes[routes.length - 1])
+}
+
+export function getRouteFeasibility(routes, { direction = 'forward', now = new Date(), minStartHour = MIN_START_HOUR } = {}) {
+  const insights = getRouteTimingInsights(routes)
+  let shortfallMinutes = 0
+  let conflictingRouteIndex = -1
+  let reason = null
+
+  insights.forEach((insight, index) => {
+    if (insight?.hasConflict && -insight.slackMinutes > shortfallMinutes) {
+      shortfallMinutes = -insight.slackMinutes
+      conflictingRouteIndex = index
+      reason = 'deadline'
+    }
+  })
+
+  if (direction === 'backward' && routes.length > 0) {
+    const start = getRouteStart(routes[0])
+    if (start) {
+      const lowerBound = new Date(start)
+      lowerBound.setHours(minStartHour, 0, 0, 0)
+      if (now && start < now) {
+        const pastMinutes = differenceInMinutes(now, start)
+        if (pastMinutes > shortfallMinutes) {
+          shortfallMinutes = pastMinutes
+          conflictingRouteIndex = 0
+          reason = 'past'
+        }
+      }
+      if (start < lowerBound) {
+        const earlyMinutes = differenceInMinutes(lowerBound, start)
+        if (earlyMinutes > shortfallMinutes) {
+          shortfallMinutes = earlyMinutes
+          conflictingRouteIndex = 0
+          reason = 'lower-bound'
+        }
+      }
+    }
+  }
+
+  return {
+    hasConflict: conflictingRouteIndex >= 0,
+    shortfallMinutes,
+    conflictingRouteIndex,
+    reason,
+  }
+}
+
 export function shouldCalculateTravelDuration(prevRoute, nextRoute) {
   if (!prevRoute || !nextRoute || prevRoute.fixedField?.includes('travelDuration')) return false
   const prevDepartureFixed = prevRoute.fixedField?.includes('departure') || false
@@ -276,8 +328,12 @@ export function applyRouteUpdates(route, updates) {
   const end = getRouteEnd(next)
 
   if (updates.stayDuration !== undefined && start) {
-    const departure = addMinutes(start, Math.max(0, next.stayDuration || 0))
-    setRouteDateTime(next, 'end', departure)
+    const stay = Math.max(0, next.stayDuration || 0)
+    if (next.fixedField.includes('departure') && end) {
+      setRouteDateTime(next, 'start', addMinutes(end, -stay))
+    } else {
+      setRouteDateTime(next, 'end', addMinutes(start, stay))
+    }
   } else if (updates.dates && start && end) {
     const startChanged = updates.dates.startDate !== undefined || updates.dates.startTime !== undefined
     const endChanged = updates.dates.endDate !== undefined || updates.dates.endTime !== undefined
@@ -318,14 +374,6 @@ function recalculateForwardRoute(route, isLast = false) {
     }
   }
   syncWaitMinutes(route)
-
-  if (isLast) {
-    const event = getEventDateTime(route)
-    const arrival = getRouteStart(route)
-    if (event && arrival) {
-      route.waitMinutes = Math.max(0, differenceInMinutes(addMinutes(event, -getPreEventBufferMinutes(route)), arrival))
-    }
-  }
 }
 
 export function cascadeRecalculate(routes, changedIndex) {
@@ -387,11 +435,6 @@ function recalculateBackwardRoute(updated, index) {
     if (!nextRoute.fixedField.includes('arrival')) {
       setRouteDateTime(nextRoute, 'start', actualNextArrival)
     }
-    const nextReady = getRouteReady(nextRoute)
-    const nextEnd = getRouteEnd(nextRoute)
-    nextRoute.waitMinutes = nextReady && nextEnd
-      ? Math.max(0, differenceInMinutes(nextEnd, nextReady))
-      : 0
   }
 
   if (!route.fixedField.includes('arrival') && departure) {
@@ -451,6 +494,19 @@ export function getTripSummary(trip) {
   const travelMinutes = routes.slice(0, -1).reduce((sum, route) => sum + getTravelDurationMinutes(route), 0)
   const waitMinutes = routes.reduce((sum, route) => sum + getWaitMinutes(route), 0)
   const totalCost = routes.reduce((sum, route) => sum + normalizeMinutes(route.cost, 0), 0)
+  const event = getEventDateTime(last)
+  const actualArrivalBufferMinutes = event && arrival ? differenceInMinutes(event, arrival) : null
+  const insights = getRouteTimingInsights(routes)
+  const stops = routes
+    .map((route, index) => ({ route, insight: insights[index] }))
+    .filter(({ route }) => route.pointType !== 'start' && route.pointType !== 'finish')
+    .map(({ route, insight }) => ({
+      id: route.id,
+      name: route.destination?.name || 'Точка',
+      stayMinutes: normalizeMinutes(route.stayDuration, 0),
+      maxStayMinutes: insight ? insight.maxStayMinutes : null,
+      hasConflict: Boolean(insight?.hasConflict),
+    }))
 
   return {
     origin: first?.destination?.name || 'Точка старта',
@@ -464,6 +520,8 @@ export function getTripSummary(trip) {
     eventDate: last?.eventDate || '',
     eventTime: last?.eventTime || '',
     arrivalBufferMinutes: getPreEventBufferMinutes(last),
+    actualArrivalBufferMinutes,
+    stops,
     totalMinutes,
     travelMinutes,
     waitMinutes,
