@@ -9,7 +9,7 @@ import { CheckpointCard } from '../Cards/CheckpointCard'
 import { TransitionCard } from '../Cards/TransitionCard'
 import { TemplateCards } from './TemplatePicker'
 import { POINT_TYPES } from '../../constants/themes'
-import { formatDuration, getRouteFeasibility, getRouteTimingInsights } from '../../utils/timeUtils'
+import { formatDuration, getRouteFeasibility, getRouteTimeConflict, getRouteTimingInsights } from '../../utils/timeUtils'
 import { getConflictSuggestions } from '../../lib/conflictSuggestions'
 import { useNow } from '../../hooks/useNow'
 
@@ -106,7 +106,7 @@ export function TimelineView() {
   const timingInsights = getRouteTimingInsights(routes)
   const hasDeadlineConflict = conflicts.some((id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict)
   const direction = activeTrip.calcDirection || 'forward'
-  const suggestions = hasDeadlineConflict ? getConflictSuggestions(routes, timingInsights, direction) : null
+  const suggestions = conflicts.length > 0 ? getConflictSuggestions(routes, timingInsights, direction) : null
   const feasibility = getRouteFeasibility(routes, { direction, now })
 
   const anchorShiftButton = suggestions && (
@@ -134,6 +134,14 @@ export function TimelineView() {
     }
     if (feasibility.reason === 'lower-bound') {
       return { message: `Начало сборов ${startTime} раньше 05:00 — сократите пребывание или сдвиньте событие позже.` }
+    }
+    if (feasibility.reason === 'pinned-time') {
+      const conflict = getRouteTimeConflict(routes, index)
+      const fieldLabel = conflict?.field === 'arrival' ? 'Прибытие' : 'Отправление'
+      return { message: `${fieldLabel} закреплено на ${shortfall} раньше, чем позволяет маршрут. Опоздание — ${shortfall}.`, field: conflict?.field }
+    }
+    if (feasibility.reason === 'travel-order') {
+      return { message: `Прибытие на ${shortfall} раньше отправления из предыдущей точки.`, field: 'arrival' }
     }
     return { message: `Не хватает ${shortfall} до жёсткого дедлайна.` }
   }
@@ -177,10 +185,14 @@ export function TimelineView() {
           <TriangleAlert size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
             <strong className="block font-semibold mb-0.5">
-              {hasDeadlineConflict ? `К опозданию ведёт: ${suggestions?.conflictRouteName}` : 'Обнаружен конфликт времени'}
+              {hasDeadlineConflict
+                ? `К опозданию ведёт: ${suggestions?.conflictRouteName}`
+                : suggestions
+                  ? `Конфликт: ${suggestions.conflictRouteName}`
+                  : 'Обнаружен конфликт времени'}
             </strong>
-            {hasDeadlineConflict
-              ? `Не хватает ${formatDuration(suggestions.shortfallMinutes)}. Можно исправить маршрут одним нажатием:`
+            {suggestions
+              ? `Опоздание — ${formatDuration(suggestions.shortfallMinutes)}.${suggestions.stayFix ? ' Можно исправить маршрут одним нажатием:' : ''}`
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
             {suggestions && (
               <div className="flex gap-1.5 flex-wrap mt-2">
@@ -254,6 +266,8 @@ export function TimelineView() {
                   <div className="flex-1 min-w-0 pb-1">
                     <CheckpointCard
                       route={route}
+                      routes={routes}
+                      routeIndex={index}
                       tripId={activeTripId}
                       isFirst={isFirst}
                       isLast={isLast}

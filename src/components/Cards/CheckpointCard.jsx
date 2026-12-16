@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { Lock, Unlock, Palette, Settings2, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { BUFFER_PRESETS } from '../../data/tripTemplates'
-import { formatDuration } from '../../utils/timeUtils'
+import { formatDuration, getRouteTimeConflict, previewRouteUpdate } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
 import { DateTimeField } from '../ui/DateTimeField'
 import { Collapsible } from '../ui/Collapsible'
@@ -12,6 +12,8 @@ import { useModalStore } from '../../store/useModalStore'
 
 export function CheckpointCard({
   route,
+  routes,
+  routeIndex,
   tripId,
   isFirst = false,
   isLast = false,
@@ -71,7 +73,7 @@ export function CheckpointCard({
 
   const isStart = route.pointType === POINT_TYPES.start
   const isFinish = route.pointType === POINT_TYPES.finish
-  const theme = hasConflict ? 'red' : (route.colorTheme || 'white')
+  const theme = route.colorTheme || 'white'
   const themeConfig = CARD_THEMES[theme] || CARD_THEMES.white
   const stayDuration = route.stayDuration || 0
   const isDurationFixed = route.fixedField?.includes('duration') || false
@@ -114,8 +116,24 @@ export function CheckpointCard({
   }
 
   const handlePinnedTimeChange = (field, value) => {
-    updateDatePart(field, value)
-    showToast('Время закреплено — маршрут пересчитан')
+    const updates = { dates: { ...route.dates, [field]: value } }
+    const preview = previewRouteUpdate(routes, routeIndex, updates, direction)
+    const conflict = getRouteTimeConflict(preview, routeIndex)
+    const commit = () => {
+      onUpdate(tripId, route.id, updates)
+      showToast('Время закреплено — маршрут пересчитан')
+    }
+    if (!conflict) {
+      commit()
+      return
+    }
+    const fieldLabel = conflict.field === 'arrival' ? 'прибытие' : 'отправление'
+    showConfirm(
+      'Закрепить конфликтующее время?',
+      `Это ${fieldLabel} на ${conflict.deficitMinutes} мин раньше, чем позволяет маршрут. Всё равно закрепить?`,
+      commit,
+      { confirmLabel: 'Всё равно закрепить', tone: 'danger' }
+    )
   }
 
   const handleDelete = () => {
@@ -253,6 +271,7 @@ export function CheckpointCard({
                   onTimeChange={(value) => handlePinnedTimeChange('startTime', value)}
                   timeEditable={isArrivalEditable}
                   onTimeClick={isArrivalEditable ? undefined : () => requestPin('arrival', 'Прибытие')}
+                  timeError={feasibilityConflict?.field === 'arrival'}
                 />
               )}
 
@@ -264,7 +283,7 @@ export function CheckpointCard({
                   onChange={setStayDuration}
                 />
               )}
-              {!isFinish && timingInsight && (!isStart || timingInsight.hasConflict) && (
+              {!isFinish && timingInsight && !feasibilityConflict && (!isStart || timingInsight.hasConflict) && (
                 <div className="-mt-1.5 space-y-1.5">
                   <p className={`text-[11px] leading-relaxed ${
                     timingInsight.hasConflict ? 'text-red-600 font-semibold' : 'text-ozon-text-secondary'
@@ -358,6 +377,7 @@ export function CheckpointCard({
                   onTimeChange={(value) => handlePinnedTimeChange('endTime', value)}
                   timeEditable={isDepartureEditable}
                   onTimeClick={isDepartureEditable ? undefined : () => requestPin('departure', 'Отправление')}
+                  timeError={feasibilityConflict?.field === 'departure'}
                 />
               )}
 

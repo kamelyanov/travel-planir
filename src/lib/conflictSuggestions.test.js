@@ -37,4 +37,18 @@ describe('getConflictSuggestions', () => {
     expect(suggestions.stayFix).toMatchObject({ routeName: 'Кофейня', newStayMinutes: 50, fullyResolves: true })
     expect(suggestions.anchorShiftMinutes).toBe(10)
   })
+
+  it('caps partial fixes at the available stay and offers nothing for pinned start prep', () => {
+    const route = createDefaultRoute({ destination: { name: 'Точка' }, stayDuration: 30 })
+    const partial = getConflictSuggestions([route], [{ hasConflict: true, slackMinutes: -100 }], 'backward')
+    expect(partial.stayFix).toMatchObject({ reductionMinutes: 30, newStayMinutes: 0, fullyResolves: false })
+
+    const start = createDefaultRoute({
+      pointType: 'start',
+      stayDuration: 0,
+      fixedField: ['departure'],
+      dates: { startDate: '2026-12-16', startTime: '06:35', endDate: '2026-12-16', endTime: '05:50' },
+    })
+    expect(getConflictSuggestions([start], [null], 'backward')).toMatchObject({ shortfallMinutes: 45, stayFix: null })
+  })
 })

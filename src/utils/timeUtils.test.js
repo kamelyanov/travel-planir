@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { createDefaultRoute, instantiateTemplate } from '../lib/tripFactory'
 import {
   applyRouteUpdates,
+  calculateStayDuration,
   createDateTime,
   getRouteFeasibility,
+  getRouteTimeConflict,
   getRouteTimingInsights,
   getTripSummary,
   hasEventTimeError,
   normalizeTravelDuration,
+  previewRouteUpdate,
   recalculateRoutes,
   shiftTripSchedule,
   snapToSchedule,
@@ -222,6 +225,35 @@ describe('free time before an event', () => {
       : route
     )
     expect(getTripSummary({ ...trip, routes: lateRoutes }).actualArrivalBufferMinutes).toBe(-10)
+  })
+
+  it('keeps a signed 45-minute deficit when pinned departure precedes preparation', () => {
+    const date = '2026-12-16'
+    const routes = recalculateRoutes([
+      createDefaultRoute({ destination: { name: 'Старт' }, pointType: 'start', stayDuration: 15, travelDuration: 10 }),
+      createDefaultRoute({ destination: { name: 'Точка' }, stayDuration: 30, travelDuration: 60 }),
+      createDefaultRoute({ destination: { name: 'Пересадка' }, stayDuration: 90, travelDuration: 25 }),
+      createDefaultRoute({ destination: { name: 'Событие' }, pointType: 'finish', fixedField: ['arrival'], eventDate: date, eventTime: '10:30', preEventBufferMinutes: 5 }),
+    ], 'backward')
+    expect(routes[0].dates.startTime).toBe('06:35')
+    expect(calculateStayDuration(date, '06:35', date, '05:50')).toBe(-45)
+
+    const pinned = routes.map((route, index) => index === 0
+      ? { ...route, isLocked: true, fixedField: ['departure'] }
+      : route
+    )
+    const updated = previewRouteUpdate(pinned, 0, {
+      dates: { ...pinned[0].dates, endTime: '05:50' },
+    }, 'backward')
+
+    expect(updated[0].stayDuration).toBe(0)
+    expect(updated[0].dates.startTime).toBe('06:35')
+    expect(getRouteTimeConflict(updated, 0)).toMatchObject({ field: 'departure', deficitMinutes: 45 })
+    expect(getRouteFeasibility(updated, { direction: 'backward', now: new Date(`${date}T00:00:00`) })).toMatchObject({
+      shortfallMinutes: 45,
+      conflictingRouteIndex: 0,
+      reason: 'pinned-time',
+    })
   })
 
   it('keeps a pinned departure when the stay duration is reduced', () => {

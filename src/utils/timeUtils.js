@@ -1,4 +1,4 @@
-import { format, parse, isValid, addMinutes, differenceInMinutes, isSameDay, startOfDay } from 'date-fns'
+import { format, parse, isValid, addMinutes, differenceInMinutes, startOfDay } from 'date-fns'
 
 const DEFAULT_TRAVEL_MINUTES = 60
 const DEFAULT_STAY_MINUTES = 60
@@ -105,11 +105,13 @@ function setRouteDateTime(route, field, date) {
   route.dates[`${field}Time`] = fields.time
 }
 
-function minutesBetween(start, end) {
+export function signedDiffMinutes(start, end) {
   if (!start || !end) return null
-  let diff = differenceInMinutes(end, start)
-  if (diff < 0 && isSameDay(start, end)) diff += 24 * 60
-  return Math.max(0, diff)
+  return differenceInMinutes(end, start)
+}
+
+function minutesBetween(start, end) {
+  return signedDiffMinutes(start, end)
 }
 
 export function calculateStayDuration(arrivalDate, arrivalTime, departureDate, departureTime) {
@@ -158,21 +160,41 @@ function syncWaitMinutes(route) {
     : 0
 }
 
+export function getRouteTimeConflict(routes, routeIndex) {
+  const route = routes[routeIndex]
+  if (!route) return null
+
+  const arrival = getRouteStart(route)
+  const departure = getRouteEnd(route)
+  const ready = getRouteReady(route)
+  const fixed = route.fixedField || []
+  const departurePinned = fixed.includes('departure')
+  const arrivalPinned = fixed.includes('arrival')
+
+  if (arrival && departure && ready && departure < ready) {
+    return {
+      type: 'stay',
+      deficitMinutes: signedDiffMinutes(departure, ready),
+      field: departurePinned ? 'departure' : arrivalPinned ? 'arrival' : 'duration',
+    }
+  }
+
+  if (routeIndex > 0) {
+    const previousDeparture = getRouteEnd(routes[routeIndex - 1])
+    if (previousDeparture && arrival && arrival < previousDeparture) {
+      return {
+        type: 'travel',
+        deficitMinutes: signedDiffMinutes(arrival, previousDeparture),
+        field: arrivalPinned ? 'arrival' : fixed.includes('departure') ? 'departure' : 'travelDuration',
+      }
+    }
+  }
+
+  return null
+}
+
 export function hasTimeConflict(routes, routeIndex) {
-  const currRoute = routes[routeIndex]
-  if (!currRoute) return false
-
-  const arrival = getRouteStart(currRoute)
-  const departure = getRouteEnd(currRoute)
-  const ready = getRouteReady(currRoute)
-  if (arrival && departure && departure < arrival && !isSameDay(arrival, departure)) return true
-  if (ready && departure && departure < ready) return true
-
-  if (routeIndex === 0) return false
-  const prevDeparture = getRouteEnd(routes[routeIndex - 1])
-  if (!prevDeparture || !arrival) return false
-
-  return arrival < prevDeparture
+  return Boolean(getRouteTimeConflict(routes, routeIndex))
 }
 
 function getFixedDeadline(route) {
@@ -243,6 +265,15 @@ export function getRouteFeasibility(routes, { direction = 'forward', now = new D
       shortfallMinutes = -insight.slackMinutes
       conflictingRouteIndex = index
       reason = 'deadline'
+    }
+  })
+
+  routes.forEach((_, index) => {
+    const conflict = getRouteTimeConflict(routes, index)
+    if (conflict && conflict.deficitMinutes > shortfallMinutes) {
+      shortfallMinutes = conflict.deficitMinutes
+      conflictingRouteIndex = index
+      reason = conflict.type === 'stay' ? 'pinned-time' : 'travel-order'
     }
   })
 
@@ -340,12 +371,12 @@ export function applyRouteUpdates(route, updates) {
     if (startChanged && !next.fixedField.includes('departure')) {
       setRouteDateTime(next, 'end', addMinutes(start, next.stayDuration || 0))
     } else if (endChanged || startChanged) {
-      next.stayDuration = calculateStayDuration(
+      next.stayDuration = Math.max(0, calculateStayDuration(
         next.dates.startDate,
         next.dates.startTime,
         next.dates.endDate,
         next.dates.endTime
-      )
+      ))
     }
   }
 
@@ -390,7 +421,7 @@ export function cascadeRecalculate(routes, changedIndex) {
     if (shouldCalculateTravelDuration(prevRoute, route)) {
       const travelMin = calculateTravelDuration(prevRoute, route)
       if (travelMin !== null) {
-        prevRoute.travelDuration = travelMin
+        prevRoute.travelDuration = Math.max(0, travelMin)
         if (!prevRoute.fixedField.includes('travelDuration')) {
           prevRoute.fixedField = [...prevRoute.fixedField, 'travelDuration']
         }
@@ -414,7 +445,7 @@ function recalculateBackwardRoute(updated, index) {
   if (shouldCalculateTravelDuration(route, nextRoute)) {
     const travelMin = calculateTravelDuration(route, nextRoute)
     if (travelMin !== null) {
-      route.travelDuration = travelMin
+      route.travelDuration = Math.max(0, travelMin)
       if (!route.fixedField.includes('travelDuration')) {
         route.fixedField = [...route.fixedField, 'travelDuration']
       }
@@ -481,6 +512,21 @@ export function recalculateRoutes(routes, direction = 'forward') {
   }
 
   return cascadeRecalculate(routes, 0)
+}
+
+export function previewRouteUpdate(routes, changedIndex, updates, direction = 'forward') {
+  const editedRoutes = routes.map((route, index) => index === changedIndex
+    ? applyRouteUpdates(route, updates)
+    : route
+  )
+  if (direction === 'backward') {
+    return updates.dates
+      ? changedIndex === 0
+        ? cascadeRecalculate(editedRoutes, 0)
+        : cascadeRecalculateBackward(editedRoutes, changedIndex)
+      : recalculateRoutes(editedRoutes, 'backward')
+  }
+  return cascadeRecalculate(editedRoutes, changedIndex)
 }
 
 export function getTripSummary(trip) {

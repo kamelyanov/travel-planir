@@ -17,6 +17,7 @@ import {
   shiftTripSchedule,
   getTimeConflicts,
   applyRouteUpdates,
+  previewRouteUpdate,
   normalizeTravelDuration,
   normalizeMinutes,
 } from '../utils/timeUtils'
@@ -259,20 +260,7 @@ export const useTripStore = create((set, get) => ({
       const changedIndex = trip.routes.findIndex((r) => r.id === routeId)
       if (changedIndex < 0) return trip
 
-      const editedRoutes = trip.routes.map((route, index) => index === changedIndex
-        ? applyRouteUpdates(route, normalizedUpdates)
-        : route
-      )
-      let routes
-      if (trip.calcDirection === 'backward') {
-        routes = normalizedUpdates.dates
-          ? changedIndex === 0
-            ? cascadeRecalculate(editedRoutes, 0)
-            : cascadeRecalculateBackward(editedRoutes, changedIndex)
-          : recalculateRoutes(editedRoutes, 'backward')
-      } else {
-        routes = cascadeRecalculate(editedRoutes, changedIndex)
-      }
+      const routes = previewRouteUpdate(trip.routes, changedIndex, normalizedUpdates, trip.calcDirection || 'forward')
 
       return { ...trip, routes }
     })

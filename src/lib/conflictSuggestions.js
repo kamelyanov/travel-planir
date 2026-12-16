@@ -1,8 +1,14 @@
+import { getRouteTimeConflict } from '../utils/timeUtils'
+
 export function getConflictSuggestions(routes, insights, direction = 'forward') {
-  const conflictIndex = insights.findIndex((insight) => insight?.hasConflict && insight.slackMinutes < 0)
+  const localConflictIndex = routes.findIndex((_, index) => getRouteTimeConflict(routes, index))
+  const conflictIndex = localConflictIndex >= 0
+    ? localConflictIndex
+    : insights.findIndex((insight) => insight?.hasConflict && insight.slackMinutes < 0)
   if (conflictIndex < 0) return null
 
-  const shortfallMinutes = Math.abs(insights[conflictIndex].slackMinutes)
+  const localConflict = getRouteTimeConflict(routes, conflictIndex)
+  const shortfallMinutes = localConflict?.deficitMinutes || Math.abs(insights[conflictIndex].slackMinutes)
   let bestStay = null
 
   const consider = (route, index) => {
@@ -18,7 +24,7 @@ export function getConflictSuggestions(routes, insights, direction = 'forward') 
   })
   if (!bestStay) {
     routes.forEach((route, index) => {
-      if (index <= conflictIndex) consider(route, index)
+      if (index <= conflictIndex && (!localConflict || route.pointType !== 'start')) consider(route, index)
     })
   }
 
