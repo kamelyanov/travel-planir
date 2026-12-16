@@ -236,12 +236,19 @@ export function CheckpointCard({
           >
             Переименовать
           </button>
-          {route.isLocked && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-ozon-accent bg-blue-50 px-2 py-1 rounded-lg">
-              <Lock size={10} />
-              Зафиксирована
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={() => onToggleLock(tripId, route.id)}
+            className={route.isLocked
+              ? 'inline-flex items-center gap-1 text-[10px] font-semibold text-ozon-accent bg-blue-50 px-2 py-1 rounded-lg'
+              : 'inline-flex items-center gap-1 text-[10px] font-semibold text-ozon-text-secondary bg-white/70 border border-ozon-line px-2 py-1 rounded-lg hover:text-ozon-accent hover:border-ozon-accent transition-colors'}
+            title={route.isLocked ? 'Снять закрепление времени' : 'Закрепить время'}
+            aria-label={route.isLocked ? 'Снять закрепление времени' : 'Закрепить время'}
+            aria-pressed={route.isLocked}
+          >
+            {route.isLocked ? <Lock size={11} /> : <Unlock size={11} />}
+            <span className="hidden sm:inline">{route.isLocked ? 'Время закреплено' : 'Закрепить время'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsEditing(!isEditing)}
@@ -406,14 +413,6 @@ export function CheckpointCard({
               </div>
 
               <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onToggleLock(tripId, route.id)}
-                  className={route.isLocked ? 'ozon-btn-secondary text-xs py-2' : 'ozon-btn-ghost text-xs py-2'}
-                >
-                  {route.isLocked ? <Lock size={14} /> : <Unlock size={14} />}
-                  {route.isLocked ? 'Закреплена' : 'Закрепить время'}
-                </button>
                 <button
                   type="button"
                   onClick={() => setShowColorPicker(!showColorPicker)}

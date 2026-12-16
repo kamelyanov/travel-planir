@@ -8,6 +8,7 @@ import { TripSummaryCard } from './components/Trip/TripSummaryCard'
 import { TimelineView } from './components/Trip/TimelineView'
 import { NowPanel } from './components/Trip/NowPanel'
 import { ChecklistCard } from './components/Trip/ChecklistCard'
+import { CalculationModeSwitch } from './components/Trip/CalculationModeSwitch'
 import { ModalDialog } from './components/ui/ModalDialog'
 import { Toast } from './components/ui/Toast'
 import { POINT_TYPES } from './constants/themes'
@@ -109,7 +110,6 @@ function App() {
           <TripSummaryCard
             trip={activeTrip}
             conflictsCount={conflictsCount}
-            onDirectionChange={(direction) => setTripDirection(activeTrip.id, direction)}
             onRecalculate={() => recalculateTrip(activeTrip.id)}
             onShift={(minutes) => shiftTrip(activeTrip.id, minutes)}
             onCurrencyChange={(currency) => updateTripCurrency(activeTrip.id, currency)}
@@ -120,6 +120,12 @@ function App() {
         )}
         {activeTrip && activeTrip.routes.length > 0 && isChecklistRelevant(activeTrip) && (
           <ChecklistCard trip={activeTrip} />
+        )}
+        {activeTrip && (
+          <CalculationModeSwitch
+            direction={activeTrip.calcDirection || 'forward'}
+            onChange={(direction) => setTripDirection(activeTrip.id, direction)}
+          />
         )}
         <TimelineView />
       </main>
