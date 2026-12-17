@@ -322,7 +322,14 @@ export const useTripStore = create((set, get) => ({
     const updatedTrips = updateActiveTrip(trips, tripId, (trip) => {
       const routes = trip.routes.map((r) => {
         if (pointType !== POINT_TYPES.normal && r.pointType === pointType) {
-          return { ...r, pointType: POINT_TYPES.normal, colorTheme: r.colorTheme === 'gray' ? 'white' : r.colorTheme }
+          const fixedField = (r.fixedField || []).filter((field) => field !== (pointType === POINT_TYPES.finish ? 'arrival' : 'departure'))
+          return {
+            ...r,
+            pointType: POINT_TYPES.normal,
+            colorTheme: r.colorTheme === 'gray' ? 'white' : r.colorTheme,
+            fixedField,
+            isLocked: r.isLocked && fixedField.length > 0,
+          }
         }
         if (r.id !== routeId) return r
         const isEndpoint = pointType !== POINT_TYPES.normal

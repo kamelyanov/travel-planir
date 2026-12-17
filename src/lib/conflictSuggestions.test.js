@@ -25,7 +25,7 @@ describe('getConflictSuggestions', () => {
         destination: { name: 'Стадион' },
         pointType: 'finish',
         eventDate: '2026-12-16',
-        eventTime: '19:00',
+        eventTime: '18:30',
         preEventBufferMinutes: 30,
         dates: { startDate: '2026-12-16', startTime: '18:40', endDate: '2026-12-16', endTime: '18:40' },
       }),

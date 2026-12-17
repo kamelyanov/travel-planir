@@ -5,6 +5,7 @@ import {
   createDateTime,
   formatDuration,
   getRouteTimingInsights,
+  getPreparationStart,
   getTravelDurationMinutes,
   getTripSummary,
   getWaitMinutes,
@@ -63,7 +64,9 @@ export function buildTripIcs(trip) {
   routes.forEach((route, index) => {
     const isFirst = index === 0
     const isLast = index === routes.length - 1
-    const start = createDateTime(route.dates?.startDate, route.dates?.startTime)
+    const start = isFirst
+      ? getPreparationStart(route)
+      : createDateTime(route.dates?.startDate, route.dates?.startTime)
     const end = createDateTime(route.dates?.endDate, route.dates?.endTime)
     const place = route.destination?.name || `Точка ${index + 1}`
     const next = routes[index + 1]
@@ -88,7 +91,7 @@ export function buildTripIcs(trip) {
         start: end,
         end: legEnd,
         summary: isFirst
-          ? `Выход из дома (${transport.name})`
+          ? `Отправление (${transport.name})`
           : `${transport.name}: ${place} → ${next.destination?.name || 'следующая точка'}`,
         description: route.details || `Время в пути: ${formatDuration(getTravelDurationMinutes(route))}`,
         alarmMinutes: isFirst ? 10 : 0,

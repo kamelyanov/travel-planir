@@ -25,9 +25,11 @@ export function ChecklistCard({ trip }) {
       >
         <ListChecks size={16} className="text-ozon-accent flex-shrink-0" />
         <span className="text-sm font-semibold text-ozon-text-primary">Чек-лист перед выходом</span>
-        <span className="text-[11px] text-ozon-text-secondary tnum">
-          {doneCount}/{items.length}
-        </span>
+        {items.length > 0 && (
+          <span className="text-[11px] text-ozon-text-secondary tnum">
+            {doneCount}/{items.length}
+          </span>
+        )}
         {items.length > 0 && (
           <span className="flex-1 h-1.5 rounded-full bg-ozon-card-gray overflow-hidden">
             <span

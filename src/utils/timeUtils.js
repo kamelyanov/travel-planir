@@ -83,12 +83,30 @@ function getRouteEnd(route) {
 function getRouteReady(route) {
   const start = getRouteStart(route)
   if (!start) return null
-  const stay = route.pointType === 'finish' ? 0 : (route.stayDuration || 0)
+  const stay = route.pointType === 'finish' || route.pointType === 'start' ? 0 : (route.stayDuration || 0)
   return addMinutes(start, stay)
+}
+
+export function getPreparationStart(route) {
+  const departure = getRouteEnd(route) || getRouteStart(route)
+  return route?.pointType === 'start' && departure
+    ? addMinutes(departure, -normalizeMinutes(route.stayDuration, 0))
+    : getRouteStart(route)
+}
+
+export function getPreparationTime(route) {
+  const preparationStart = getPreparationStart(route)
+  return preparationStart ? format(preparationStart, 'HH:mm') : ''
 }
 
 function getEventDateTime(route) {
   return createDateTime(route?.eventDate || route?.dates?.startDate, route?.eventTime)
+}
+
+export function getActualArrivalBufferMinutes(route) {
+  const event = getEventDateTime(route)
+  const arrival = getRouteStart(route)
+  return event && arrival ? differenceInMinutes(event, arrival) : null
 }
 
 function toDateFields(date) {
@@ -201,7 +219,7 @@ function getFixedDeadline(route) {
   const start = getRouteStart(route)
   const end = getRouteEnd(route)
   const event = getEventDateTime(route)
-  if (event) return addMinutes(event, -getPreEventBufferMinutes(route))
+  if (event) return event
   if (route.fixedField?.includes('departure') && end) {
     return addMinutes(end, -(route.stayDuration || 0))
   }
@@ -222,7 +240,7 @@ export function getRouteTimingInsights(routes) {
       let latestStart = anchor
       for (let index = anchorIndex; index > targetIndex; index--) {
         const previous = routes[index - 1]
-        const previousStay = previous.pointType === 'finish' ? 0 : normalizeMinutes(previous.stayDuration, 0)
+        const previousStay = previous.pointType === 'finish' || previous.pointType === 'start' ? 0 : normalizeMinutes(previous.stayDuration, 0)
         const latestReady = addMinutes(latestStart, -getTravelDurationMinutes(previous))
         const latestDeparture = snapToSchedule(previous, latestReady, 'backward')
         latestStart = addMinutes(latestDeparture, -previousStay)
@@ -358,7 +376,7 @@ export function applyRouteUpdates(route, updates) {
   const start = getRouteStart(next)
   const end = getRouteEnd(next)
 
-  if (updates.stayDuration !== undefined && start) {
+  if (updates.stayDuration !== undefined && start && next.pointType !== 'start') {
     const stay = Math.max(0, next.stayDuration || 0)
     if (next.fixedField.includes('departure') && end) {
       setRouteDateTime(next, 'start', addMinutes(end, -stay))
@@ -369,7 +387,7 @@ export function applyRouteUpdates(route, updates) {
     const startChanged = updates.dates.startDate !== undefined || updates.dates.startTime !== undefined
     const endChanged = updates.dates.endDate !== undefined || updates.dates.endTime !== undefined
     if (startChanged && !next.fixedField.includes('departure')) {
-      setRouteDateTime(next, 'end', addMinutes(start, next.stayDuration || 0))
+      setRouteDateTime(next, 'end', addMinutes(start, next.pointType === 'start' ? 0 : next.stayDuration || 0))
     } else if (endChanged || startChanged) {
       next.stayDuration = Math.max(0, calculateStayDuration(
         next.dates.startDate,
@@ -469,7 +487,8 @@ function recalculateBackwardRoute(updated, index) {
   }
 
   if (!route.fixedField.includes('arrival') && departure) {
-    setRouteDateTime(route, 'start', addMinutes(departure, -(route.stayDuration || 0)))
+    const stay = route.pointType === 'start' ? 0 : (route.stayDuration || 0)
+    setRouteDateTime(route, 'start', addMinutes(departure, -stay))
   }
   syncWaitMinutes(route)
 }
@@ -499,9 +518,7 @@ export function recalculateRoutes(routes, direction = 'forward') {
     }))
     const anchor = anchored[lastIndex]
     const event = getEventDateTime(anchor)
-    const target = event
-      ? addMinutes(event, -getPreEventBufferMinutes(anchor))
-      : getRouteStart(anchor)
+    const target = event || getRouteStart(anchor)
 
     if (target) {
       setRouteDateTime(anchor, 'start', target)
@@ -533,15 +550,14 @@ export function getTripSummary(trip) {
   const routes = trip?.routes || []
   const first = routes[0]
   const last = routes[routes.length - 1]
-  const ready = getRouteStart(first)
+  const ready = getPreparationStart(first)
   const arrival = getRouteStart(last)
   const end = arrival || getRouteEnd(last)
   const totalMinutes = minutesBetween(ready, end)
   const travelMinutes = routes.slice(0, -1).reduce((sum, route) => sum + getTravelDurationMinutes(route), 0)
   const waitMinutes = routes.reduce((sum, route) => sum + getWaitMinutes(route), 0)
   const totalCost = routes.reduce((sum, route) => sum + normalizeMinutes(route.cost, 0), 0)
-  const event = getEventDateTime(last)
-  const actualArrivalBufferMinutes = event && arrival ? differenceInMinutes(event, arrival) : null
+  const actualArrivalBufferMinutes = getActualArrivalBufferMinutes(last)
   const insights = getRouteTimingInsights(routes)
   const stops = routes
     .map((route, index) => ({ route, insight: insights[index] }))
@@ -557,8 +573,8 @@ export function getTripSummary(trip) {
   return {
     origin: first?.destination?.name || 'Точка старта',
     destination: last?.destination?.name || 'Пункт назначения',
-    startDate: first?.dates?.startDate || '',
-    startTime: first?.dates?.startTime || '',
+    startDate: ready ? toDateFields(ready).date : '',
+    startTime: getPreparationTime(first),
     leaveDate: first?.dates?.endDate || first?.dates?.startDate || '',
     leaveTime: first?.dates?.endTime || first?.dates?.startTime || '',
     endDate: last?.dates?.startDate || last?.dates?.endDate || '',
@@ -614,7 +630,7 @@ export function shiftTripSchedule(routes, offsetMinutes, direction = 'forward') 
     const end = getRouteEnd(first)
     if (end) setRouteDateTime(first, 'end', addMinutes(end, offset))
   } else if (first.pointType !== 'finish') {
-    setRouteDateTime(first, 'end', addMinutes(getRouteStart(first), first.stayDuration || 0))
+    setRouteDateTime(first, 'end', addMinutes(getRouteStart(first), 0))
   }
   return cascadeRecalculate(updated, 0)
 }
@@ -625,7 +641,7 @@ export function getLiveStatus(trip, now = new Date()) {
 
   const segments = []
   routes.forEach((route, index) => {
-    const stayStart = getRouteStart(route)
+    const stayStart = route.pointType === 'start' ? getPreparationStart(route) : getRouteStart(route)
     const stayEnd = getRouteEnd(route)
     if (stayStart && stayEnd) {
       segments.push({
@@ -663,7 +679,7 @@ export function getLiveStatus(trip, now = new Date()) {
       const leave = routes[0]?.dates?.endTime
       return {
         phase: 'preparation',
-        title: 'Идут сборы',
+        title: 'До сборов',
         route: routes[0],
         routeIndex: 0,
         countdownMinutes: countdownTo(firstSegment.start),

@@ -41,8 +41,8 @@ describe('exportUtils calendar and text summary', () => {
 
   it('builds a shareable text summary with budget and legs', () => {
     const text = buildTripText(trip)
-    expect(text).toContain('Выход / отправление: 09:25')
-    expect(text).toContain('Прибытие: 10:30')
+    expect(text).toContain('Выход / отправление: 11:05')
+    expect(text).toContain('Прибытие: 12:00')
     expect(text).toContain('Бюджет: 700 ₽')
     expect(text).toContain('🚆 Поезд 40 мин')
   })

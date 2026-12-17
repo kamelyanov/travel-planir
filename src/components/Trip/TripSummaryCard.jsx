@@ -31,8 +31,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
   const feasibility = getRouteFeasibility(trip.routes || [], { direction, now })
   const missingEventTime = hasEventTimeError(trip.routes || [], direction)
   const isLate = summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 0
-  const shownBufferMinutes = summary.actualArrivalBufferMinutes ?? summary.arrivalBufferMinutes
-  const isLowBuffer = !isLate && shownBufferMinutes < 10
+  const isLowBuffer = !isLate && summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 10
   const leaveFlash = useFlashOnChange(summary.leaveTime)
   const startFlash = useFlashOnChange(summary.startTime)
   const arriveFlash = useFlashOnChange(summary.endTime)
@@ -112,14 +111,14 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6 rounded-inner bg-white/[0.035] border border-white/[0.06] px-4 py-5 sm:px-5">
           <div className="flex-1 min-w-0">
             <div className="font-semibold uppercase tracking-widest text-blue-300 text-[11px] mb-1">
-              {isBackward && hasPreparation ? 'Начать сборы' : isBackward ? 'Выйти из дома' : 'Отправление'}
+              {isBackward && hasPreparation ? 'Начать сборы' : 'Отправление'}
             </div>
             <div className={`font-bold tracking-tight tnum leading-none text-4xl sm:text-5xl w-fit px-1 -ml-1 rounded-lg ${(isBackward && hasPreparation ? startFlash : leaveFlash) ? 'animate-flash-value' : ''}`}>
               {isBackward && hasPreparation ? summary.startTime || '--:--' : summary.leaveTime || '--:--'}
             </div>
             {hasPreparation && (
               <div className="text-[11px] text-blue-200 mt-1.5 tnum">
-                Выйти из дома в {summary.leaveTime || '--:--'}
+                Отправление в {summary.leaveTime || '--:--'}
               </div>
             )}
             <div className="text-xs text-slate-400 mt-2 truncate">
@@ -148,7 +147,13 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
             </div>
             {summary.eventTime && (
               <div className={`text-[11px] mt-1.5 tnum ${isLate ? 'text-red-300 font-semibold' : 'text-emerald-200'}`}>
-                Событие: {summary.eventTime} · {isLate ? `опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes)}` : `запас ${shownBufferMinutes} мин`}
+                Событие: {summary.eventTime}
+                {isLate && ` · опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes)}`}
+              </div>
+            )}
+            {summary.eventTime && summary.arrivalBufferMinutes > 0 && !isLate && (
+              <div className="text-[10px] text-slate-400 mt-1 tnum leading-relaxed">
+                Желаемый запас: {summary.arrivalBufferMinutes} мин · фактически: {summary.actualArrivalBufferMinutes} мин
               </div>
             )}
             <div className="text-xs text-slate-400 mt-2 truncate">
@@ -173,10 +178,10 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
                     ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold'
                     : 'bg-slate-800 text-slate-200 border-transparent'
               }`}
-              title={isLate ? 'Прибытие позже события' : isLowBuffer ? 'Запас меньше 10 минут — высокий риск опоздать' : 'Запас перед событием'}
+              title={isLate ? 'Прибытие позже события' : 'Фактический запас меньше 10 минут — высокий риск опоздать'}
             >
               {(isLowBuffer || isLate) && <TriangleAlert size={11} className={isLate ? 'text-red-300' : 'text-amber-300'} />}
-              {isLate ? `Опоздание на ${formatDuration(-shownBufferMinutes)}` : `Запас ${shownBufferMinutes} мин${isLowBuffer ? ' · риск опоздать' : ''}`}
+              {isLate ? `Опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes)}` : `Фактический запас ${summary.actualArrivalBufferMinutes} мин · риск опоздать`}
             </span>
             )}
           </div>

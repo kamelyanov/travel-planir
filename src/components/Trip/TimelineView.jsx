@@ -52,7 +52,7 @@ export function TimelineView() {
             <Sparkles size={24} />
           </div>
           <h3 className="text-lg font-bold text-ozon-text-primary mb-1.5">
-            Во сколько выйти из дома, чтобы успеть?
+            Во сколько выйти, чтобы успеть?
           </h3>
           <p className="text-sm text-ozon-text-secondary max-w-md leading-relaxed">
             Карты подскажут, сколько ехать. Мы рассчитаем, когда собираться и выходить —
@@ -130,10 +130,10 @@ export function TimelineView() {
     const startTime = routes[0]?.dates?.startTime || '--:--'
     const shortfall = formatDuration(feasibility.shortfallMinutes)
     if (feasibility.reason === 'past') {
-      return { message: `Маршрут не помещается: начало сборов ${startTime} уже прошло (не хватает ${shortfall}).` }
+      return { message: `Маршрут не помещается: время выхода ${startTime} уже прошло (не хватает ${shortfall}).` }
     }
     if (feasibility.reason === 'lower-bound') {
-      return { message: `Начало сборов ${startTime} раньше 05:00 — сократите пребывание или сдвиньте событие позже.` }
+      return { message: `Время выхода ${startTime} раньше 05:00 — сократите пребывание или сдвиньте событие позже.` }
     }
     if (feasibility.reason === 'pinned-time') {
       const conflict = getRouteTimeConflict(routes, index)
@@ -169,7 +169,7 @@ export function TimelineView() {
           <div className="flex-1 text-xs leading-relaxed">
             <strong className="block font-semibold mb-0.5">Это демо-маршрут</strong>
             Поменяйте время события или длительность поездки в карточках ниже —
-            время выхода из дома пересчитается само. Так и с вашим маршрутом.
+            время отправления пересчитается само. Так и с вашим маршрутом.
           </div>
           <button type="button" onClick={() => setDismissedDemoHint(true)} className="text-ozon-accent hover:text-blue-800" aria-label="Закрыть подсказку">
             <X size={15} />
@@ -241,6 +241,18 @@ export function TimelineView() {
           </button>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          const newRoute = addRoute(activeTripId, { destination: { name: '' } }, routes[0]?.id, 'before')
+          if (newRoute) setPointType(activeTripId, newRoute.id, POINT_TYPES.start)
+        }}
+        className="w-full mb-2 py-3.5 rounded-card border border-dashed border-ozon-dotBorder bg-white/50 text-sm font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-2"
+      >
+        <Plus size={16} />
+        Добавить в начало маршрута
+      </button>
 
       <div className="flex flex-col relative">
         <AnimatePresence initial={false}>
@@ -322,7 +334,10 @@ export function TimelineView() {
 
       <button
         type="button"
-        onClick={() => addRoute(activeTripId, { destination: { name: '' } })}
+        onClick={() => {
+          const newRoute = addRoute(activeTripId, { destination: { name: '' } })
+          if (newRoute) setPointType(activeTripId, newRoute.id, POINT_TYPES.finish)
+        }}
         className="w-full mt-2 py-3.5 rounded-card border border-dashed border-ozon-dotBorder bg-white/50 text-sm font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-2"
       >
         <Plus size={16} />

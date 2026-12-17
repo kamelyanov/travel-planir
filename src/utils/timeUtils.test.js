@@ -23,10 +23,10 @@ describe('timeUtils scheduling and cascades', () => {
 
     expect(summary.eventTime).toBe('12:00')
     expect(summary.arrivalBufferMinutes).toBe(90)
-    expect(summary.startTime).toBe('09:05')
-    expect(summary.leaveTime).toBe('09:25')
-    expect(summary.endTime).toBe('10:30')
-    expect(summary.totalMinutes).toBe(85)
+    expect(summary.startTime).toBe('10:45')
+    expect(summary.leaveTime).toBe('11:05')
+    expect(summary.endTime).toBe('12:00')
+    expect(summary.totalMinutes).toBe(75)
     expect(summary.waitMinutes).toBe(0)
   })
 
@@ -36,9 +36,9 @@ describe('timeUtils scheduling and cascades', () => {
     const summary = getTripSummary({ ...trip, routes: shifted })
 
     expect(summary.eventTime).toBe('12:35')
-    expect(summary.startTime).toBe('09:45')
-    expect(summary.leaveTime).toBe('10:05')
-    expect(summary.endTime).toBe('11:05')
+    expect(summary.startTime).toBe('11:05')
+    expect(summary.leaveTime).toBe('11:25')
+    expect(summary.endTime).toBe('12:35')
   })
 
   it('shifts forward start later and recalculates arrival across midnight', () => {
@@ -95,7 +95,7 @@ describe('timeUtils scheduling and cascades', () => {
     const beforeConflict = getRouteFeasibility(trip.routes, { direction: 'backward', now })
     expect(beforeConflict.hasConflict).toBe(false)
 
-    const lateNow = getRouteFeasibility(trip.routes, { direction: 'backward', now: new Date(`${date}T10:05:00`) })
+    const lateNow = getRouteFeasibility(trip.routes, { direction: 'backward', now: new Date(`${date}T12:05:00`) })
     expect(lateNow.hasConflict).toBe(true)
     expect(lateNow.reason).toBe('past')
     expect(lateNow.shortfallMinutes).toBe(60)
@@ -136,7 +136,7 @@ import { getLiveStatus } from './timeUtils'
 
 describe('getLiveStatus', () => {
   const trip = instantiateTemplate('arrive-by', { isDemo: true })
-  // Demo timing: ready 09:05, leave 09:25, arrive 10:30, event 12:00 — on the trip's own date.
+  // Demo timing: preparation 10:45, leave 11:05, arrive 12:00, event 12:00 — on the trip's own date.
   const tripDate = trip.routes[0].dates.startDate
   const at = (time) => new Date(`${tripDate}T${time}:00`)
 
@@ -146,22 +146,37 @@ describe('getLiveStatus', () => {
   })
 
   it('reports preparation before leaving home', () => {
-    const status = getLiveStatus(trip, at('09:10'))
+    const status = getLiveStatus(trip, at('10:50'))
     expect(status.phase).toBe('preparation')
+    expect(status.title).toBe('Идут сборы')
     expect(status.countdownMinutes).toBe(15)
     expect(status.routeIndex).toBe(0)
   })
 
+  it('reports upcoming preparation without saying it has started', () => {
+    const status = getLiveStatus(trip, at('09:00'))
+    expect(status.phase).toBe('preparation')
+    expect(status.title).toBe('До сборов')
+    expect(status.countdownMinutes).toBe(105)
+  })
+
   it('reports transit between points', () => {
-    const status = getLiveStatus(trip, at('09:55'))
+    const status = getLiveStatus(trip, at('11:25'))
     expect(status.phase).toBe('transit')
     expect(status.countdownMinutes).toBe(35)
   })
 
   it('reports event countdown after arrival at the finish point', () => {
-    const status = getLiveStatus(trip, at('11:00'))
+    const earlyTrip = {
+      ...trip,
+      routes: trip.routes.map((route, index) => index === trip.routes.length - 1
+        ? { ...route, dates: { ...route.dates, startTime: '11:00', endTime: '11:00' } }
+        : route
+      ),
+    }
+    const status = getLiveStatus(earlyTrip, at('11:30'))
     expect(status.phase).toBe('event')
-    expect(status.countdownMinutes).toBe(60)
+    expect(status.countdownMinutes).toBe(30)
   })
 
   it('reports finished after the event', () => {
@@ -177,10 +192,10 @@ describe('free time before an event', () => {
     const summary = getTripSummary(trip)
 
     expect(summary.eventTime).toBe('19:00')
-    expect(summary.startTime).toBe('16:40')
-    expect(summary.leaveTime).toBe('16:50')
-    expect(summary.endTime).toBe('18:30')
-    expect(summary.actualArrivalBufferMinutes).toBe(30)
+    expect(summary.startTime).toBe('17:10')
+    expect(summary.leaveTime).toBe('17:20')
+    expect(summary.endTime).toBe('19:00')
+    expect(summary.actualArrivalBufferMinutes).toBe(0)
     expect(summary.stops).toHaveLength(1)
     expect(summary.stops[0]).toMatchObject({ name: 'Остановка', stayMinutes: 60, maxStayMinutes: 60, hasConflict: false })
   })
@@ -210,9 +225,9 @@ describe('free time before an event', () => {
     ], 'backward')
     const summary = getTripSummary({ routes })
 
-    expect(routes[1].dates.endTime).toBe('18:00')
-    expect(summary.endTime).toBe('18:25')
-    expect(summary.actualArrivalBufferMinutes).toBe(35)
+    expect(routes[1].dates.endTime).toBe('18:20')
+    expect(summary.endTime).toBe('18:45')
+    expect(summary.actualArrivalBufferMinutes).toBe(15)
     expect(summary.waitMinutes).toBe(0)
     expect(routes[1].waitMinutes).toBe(0)
     expect(routes[2].waitMinutes).toBe(0)
@@ -227,7 +242,7 @@ describe('free time before an event', () => {
     expect(getTripSummary({ ...trip, routes: lateRoutes }).actualArrivalBufferMinutes).toBe(-10)
   })
 
-  it('keeps a signed 45-minute deficit when pinned departure precedes preparation', () => {
+  it('keeps a signed 45-minute deficit when pinned departure precedes a stop stay', () => {
     const date = '2026-12-16'
     const routes = recalculateRoutes([
       createDefaultRoute({ destination: { name: 'Старт' }, pointType: 'start', stayDuration: 15, travelDuration: 10 }),
@@ -235,23 +250,24 @@ describe('free time before an event', () => {
       createDefaultRoute({ destination: { name: 'Пересадка' }, stayDuration: 90, travelDuration: 25 }),
       createDefaultRoute({ destination: { name: 'Событие' }, pointType: 'finish', fixedField: ['arrival'], eventDate: date, eventTime: '10:30', preEventBufferMinutes: 5 }),
     ], 'backward')
-    expect(routes[0].dates.startTime).toBe('06:35')
-    expect(calculateStayDuration(date, '06:35', date, '05:50')).toBe(-45)
+    expect(routes[0].dates.startTime).toBe('06:55')
+    expect(routes[1].dates.startTime).toBe('07:05')
+    expect(calculateStayDuration(date, '07:05', date, '06:20')).toBe(-45)
 
-    const pinned = routes.map((route, index) => index === 0
+    const pinned = routes.map((route, index) => index === 1
       ? { ...route, isLocked: true, fixedField: ['departure'] }
       : route
     )
-    const updated = previewRouteUpdate(pinned, 0, {
-      dates: { ...pinned[0].dates, endTime: '05:50' },
+    const updated = previewRouteUpdate(pinned, 1, {
+      dates: { ...pinned[1].dates, endTime: '06:20' },
     }, 'backward')
 
-    expect(updated[0].stayDuration).toBe(0)
-    expect(updated[0].dates.startTime).toBe('06:35')
-    expect(getRouteTimeConflict(updated, 0)).toMatchObject({ field: 'departure', deficitMinutes: 45 })
+    expect(updated[1].stayDuration).toBe(0)
+    expect(updated[1].dates.startTime).toBe('07:05')
+    expect(getRouteTimeConflict(updated, 1)).toMatchObject({ field: 'departure', deficitMinutes: 45 })
     expect(getRouteFeasibility(updated, { direction: 'backward', now: new Date(`${date}T00:00:00`) })).toMatchObject({
       shortfallMinutes: 45,
-      conflictingRouteIndex: 0,
+      conflictingRouteIndex: 1,
       reason: 'pinned-time',
     })
   })
@@ -266,7 +282,7 @@ describe('free time before an event', () => {
     const updated = applyRouteUpdates(route, { stayDuration: 0 })
 
     expect(updated.dates.endTime).toBe('17:00')
-    expect(updated.dates.startTime).toBe('17:00')
+    expect(updated.dates.startTime).toBe('16:50')
     expect(updated.stayDuration).toBe(0)
   })
 })

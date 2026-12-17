@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { Lock, Unlock, Palette, Settings2, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { BUFFER_PRESETS } from '../../data/tripTemplates'
-import { formatDuration, getRouteTimeConflict, previewRouteUpdate } from '../../utils/timeUtils'
+import { formatDuration, getActualArrivalBufferMinutes, getPreparationTime, getRouteTimeConflict, previewRouteUpdate } from '../../utils/timeUtils'
 import { DurationStepper } from '../ui/DurationStepper'
 import { DateTimeField } from '../ui/DateTimeField'
 import { Collapsible } from '../ui/Collapsible'
@@ -76,6 +76,7 @@ export function CheckpointCard({
   const theme = route.colorTheme || 'white'
   const themeConfig = CARD_THEMES[theme] || CARD_THEMES.white
   const stayDuration = route.stayDuration || 0
+  const actualArrivalBufferMinutes = isFinish ? getActualArrivalBufferMinutes(route) : null
   const isDurationFixed = route.fixedField?.includes('duration') || false
   const remainingMinutes = timingInsight ? timingInsight.maxStayMinutes - stayDuration : null
   const stayLimitLabel = timingInsight
@@ -197,7 +198,7 @@ export function CheckpointCard({
             <div className="text-[11px] text-ozon-text-secondary mt-0.5">
               {isStart
                 ? stayDuration > 0
-                  ? `Сборы с ${route.dates.startTime || '--:--'} · выход ${route.dates.endTime || '--:--'}`
+                  ? `Сборы с ${getPreparationTime(route) || '--:--'} · выход ${route.dates.endTime || '--:--'}`
                   : 'Начало маршрута'
                 : isFinish
                   ? 'Фактическое прибытие и время события'
@@ -269,6 +270,12 @@ export function CheckpointCard({
                 </div>
               )}
 
+              {!route.isLocked && (
+                <p className="text-[11px] leading-relaxed text-ozon-text-secondary">
+                  Нажмите на серое расчётное время, чтобы закрепить и изменить его.
+                </p>
+              )}
+
               {!isStart && (
                 <DateTimeField
                   label={`Прибытие ${isArrivalEditable ? '· закреплено' : '· расчёт'}`}
@@ -284,7 +291,7 @@ export function CheckpointCard({
 
               {!isFinish && (
                 <DurationStepper
-                  label={isStart ? 'Сборы / время дома' : 'Длительность пребывания'}
+                  label={isStart ? 'Время сборов' : 'Длительность пребывания'}
                   hint={isDurationFixed ? '· закреплена' : ''}
                   value={stayDuration}
                   onChange={setStayDuration}
@@ -300,7 +307,7 @@ export function CheckpointCard({
                       : timingInsight.maxStayMinutes > stayDuration
                         ? `Можно провести до ${formatDuration(timingInsight.maxStayMinutes)} · свободный запас ${formatDuration(remainingMinutes)}.`
                         : direction === 'backward'
-                          ? 'Столько времени получается при текущем выходе из дома. Выйдете раньше — времени здесь будет больше.'
+                          ? 'Столько времени получается при текущем отправлении. Выйдете раньше — времени здесь будет больше.'
                           : 'Впритык к дедлайну, без свободного запаса.'}
                   </p>
                   {timingInsight.maxStayMinutes !== stayDuration && (
@@ -351,11 +358,17 @@ export function CheckpointCard({
                     errorMessage={eventTimeError ? 'Укажите время события, чтобы рассчитать маршрут в режиме «К прибытию».' : ''}
                   />
                   <DurationStepper
-                    label="Запас перед событием"
+                    label="Желаемый запас перед событием"
                     value={route.preEventBufferMinutes || 0}
                     onChange={(value) => onUpdate(tripId, route.id, { preEventBufferMinutes: value })}
                     ariaLabel="Запас перед событием в минутах"
                   />
+                  <p className="text-[11px] leading-relaxed text-ozon-text-secondary">
+                    Желаемый запас не меняет расчёт маршрута.
+                    {actualArrivalBufferMinutes !== null && (actualArrivalBufferMinutes < 0
+                      ? ` Опоздание на ${formatDuration(-actualArrivalBufferMinutes)}.`
+                      : ` Фактически перед событием: ${formatDuration(actualArrivalBufferMinutes)}.`)}
+                  </p>
                   <div className="flex gap-1.5 flex-wrap">
                     {BUFFER_PRESETS.map((preset) => (
                       <button
@@ -437,32 +450,33 @@ export function CheckpointCard({
                 <ColorPicker currentTheme={route.colorTheme} onThemeChange={(color) => onColorThemeChange(tripId, route.id, color)} />
               </Collapsible>
 
-              <div className="flex gap-2 pt-2 border-t border-ozon-line/70">
-                {!isStart && (
-                  <button
-                    type="button"
-                    onClick={() => onAddRouteBefore(tripId, route.id)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
-                  >
-                    <Plus size={12} />
-                    Точка до
-                  </button>
-                )}
-                {!isFinish && (
-                  <button
-                    type="button"
-                    onClick={() => onAddRouteAfter(tripId, route.id)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
-                  >
-                    <Plus size={12} />
-                    Точка после
-                  </button>
-                )}
-              </div>
               </div>
               </Collapsible>
             </div>
       </Collapsible>
+
+      <div className="flex gap-2 px-4 pb-4">
+        {!isStart && (
+          <button
+            type="button"
+            onClick={() => onAddRouteBefore(tripId, route.id)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
+          >
+            <Plus size={12} />
+            Добавить до
+          </button>
+        )}
+        {!isFinish && (
+          <button
+            type="button"
+            onClick={() => onAddRouteAfter(tripId, route.id)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
+          >
+            <Plus size={12} />
+            Добавить после
+          </button>
+        )}
+      </div>
     </motion.article>
   )
 }

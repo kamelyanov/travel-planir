@@ -37,9 +37,6 @@ export function NowPanel({ trip }) {
         </div>
         <div className="text-sm font-semibold text-ozon-text-primary truncate">
           {status.title}
-          {status.countdownMinutes != null && (
-            <span className="tnum text-ozon-accent"> · через {formatDuration(status.countdownMinutes)}</span>
-          )}
         </div>
         <div className="text-[11px] text-ozon-text-secondary truncate">
           {status.detail}

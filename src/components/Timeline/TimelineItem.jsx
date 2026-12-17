@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react'
 import { TimelineDot } from './TimelineDot'
 import { POINT_TYPES, TRANSPORT_TYPES } from '../../constants/themes'
+import { getPreparationTime } from '../../utils/timeUtils'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 
 export function TimelineItem({ route, isLast = false, hasConflict = false }) {
@@ -10,7 +11,7 @@ export function TimelineItem({ route, isLast = false, hasConflict = false }) {
   const transport = TRANSPORT_TYPES[route.transportType || 'walking'] || TRANSPORT_TYPES.walking
   const primaryTime = isStart ? route.dates.endTime : route.dates.startTime
   const secondaryTime = isStart
-    ? route.stayDuration > 0 ? `сборы с ${route.dates.startTime || '--:--'}` : null
+    ? route.stayDuration > 0 ? `сборы с ${getPreparationTime(route) || '--:--'}` : null
     : isFinish
       ? route.eventTime ? `событие ${route.eventTime}` : null
       : route.waitMinutes > 0 ? `ожидание ${route.waitMinutes} мин` : route.dates.endTime ? `до ${route.dates.endTime}` : null
