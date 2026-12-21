@@ -11,6 +11,7 @@ export function TransitionCard({
   toRoute,
   tripId,
   onUpdate,
+  onAddRouteBetween,
   currency = '₽',
   isTravelDurationFixed = false,
   isCollapsed = false,
@@ -58,8 +59,8 @@ export function TransitionCard({
         <span className="text-[11px] font-medium text-ozon-text-secondary whitespace-nowrap">
           {transport.name}
         </span>
-        <span className="text-[10px] text-ozon-text-secondary tnum hidden sm:inline">
-          {fromRoute.dates.endTime || '--:--'} → {toRoute.dates.startTime || '--:--'}
+        <span className="text-[10px] text-ozon-text-secondary tnum hidden sm:inline truncate">
+          {formatDuration(duration)} · {fromRoute.dates.endTime || '--:--'} → {toRoute.dates.startTime || '--:--'}
           {headwayMinutes > 0 && ` · каждые ${headwayMinutes} мин`}
           {waitMinutes > 0 && ` · ждать ${waitMinutes} мин`}
           {fromRoute.cost > 0 && ` · ${fromRoute.cost} ${currency}`}
@@ -92,9 +93,6 @@ export function TransitionCard({
           >
             <Plus size={12} />
           </button>
-          <span className="text-[10px] text-ozon-text-secondary hidden sm:inline w-14 truncate" title={formatDuration(duration)}>
-            {formatDuration(duration)}
-          </span>
           <button
             type="button"
             onClick={() => setIsEditing(!isEditing)}
@@ -110,6 +108,19 @@ export function TransitionCard({
         <div className="overflow-hidden border-t border-ozon-line/70 bg-white">
             <div className="p-3 space-y-4">
               <div className="grid sm:grid-cols-2 gap-3 p-3 rounded-inner bg-ozon-card-gray/70">
+                <div className="sm:col-span-2">
+                  <label className="ozon-label">Тип транспорта</label>
+                  <select
+                    value={transportKey}
+                    onChange={(e) => onUpdate(tripId, fromRoute.id, { transportType: e.target.value })}
+                    className="ozon-input bg-white py-2"
+                    aria-label="Тип транспорта"
+                  >
+                    {Object.entries(TRANSPORT_TYPES).map(([key, t]) => (
+                      <option key={key} value={key}>{t.icon} {t.name}</option>
+                    ))}
+                  </select>
+                </div>
                 <DurationStepper
                   label="Транспорт ходит каждые"
                   value={headwayMinutes}
@@ -148,27 +159,6 @@ export function TransitionCard({
                 </div>
               </div>
 
-              <div className="flex gap-1.5 flex-wrap">
-                {Object.entries(TRANSPORT_TYPES).map(([key, t]) => {
-                  const isActive = key === transportKey
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onUpdate(tripId, fromRoute.id, { transportType: key })}
-                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all border ${
-                        isActive
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-ozon-card-gray text-ozon-text-primary border-transparent hover:border-ozon-line'
-                      }`}
-                    >
-                      <span>{t.icon}</span>
-                      <span>{t.name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-
               <div className="flex items-start gap-1.5">
                 <textarea
                   value={notes}
@@ -201,6 +191,17 @@ export function TransitionCard({
                   ))}
                 </div>
               </Collapsible>
+
+              {onAddRouteBetween && (
+                <button
+                  type="button"
+                  onClick={onAddRouteBetween}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white text-ozon-text-secondary hover:text-ozon-accent border border-dashed border-ozon-dotBorder hover:border-ozon-accent transition-colors"
+                >
+                  <Plus size={12} />
+                  Добавить точку между
+                </button>
+              )}
             </div>
         </div>
       </Collapsible>

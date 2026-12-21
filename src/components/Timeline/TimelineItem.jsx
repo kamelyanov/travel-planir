@@ -50,11 +50,11 @@ export function TimelineItem({ route, isLast = false, hasConflict = false }) {
       </div>
 
       {!isLast && (
-        <div className="flex-1 w-0.5 min-h-[16px]">
+        <div className="flex-1 w-px min-h-[10px] opacity-60">
           <div
             className="w-full h-full"
             style={{
-              backgroundImage: `repeating-linear-gradient(to bottom, ${transport.color} 0, ${transport.color} 4px, transparent 4px, transparent 8px)`,
+              backgroundImage: `repeating-linear-gradient(to bottom, ${transport.color} 0, ${transport.color} 3px, transparent 3px, transparent 7px)`,
             }}
           />
         </div>

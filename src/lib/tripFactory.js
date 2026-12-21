@@ -1,6 +1,7 @@
 import { format, addDays } from 'date-fns'
 import { nanoid } from 'nanoid'
 import { POINT_TYPES } from '../constants/themes'
+import { DEMO_TRIP } from '../data/demoTrip'
 import { TRIP_TEMPLATES } from '../data/tripTemplates'
 import { getTripSummary, recalculateRoutes } from '../utils/timeUtils'
 
@@ -90,8 +91,62 @@ export function instantiateTemplate(templateId, { isDemo = false } = {}) {
   })
 }
 
-export function cloneTrip(trip) {
+export function createDemoTrip() {
+  const targetDate = format(addDays(new Date(), 1), 'yyyy-MM-dd')
+  const routes = DEMO_TRIP.routes.map((spec) => {
+    const route = createDefaultRoute({
+      ...spec,
+      destination: { ...spec.destination },
+      dates: {
+        startDate: targetDate,
+        endDate: targetDate,
+        startTime: spec.pointType === POINT_TYPES.start ? '09:00' : '00:00',
+        endTime: '',
+      },
+      eventDate: spec.eventTime ? targetDate : '',
+      fixedField: spec.fixedField || [],
+    })
+    delete route.lockedDepartureTime
+    return route
+  })
+
+  const lastRoute = routes[routes.length - 1]
+  lastRoute.fixedField = [...new Set([...lastRoute.fixedField, 'arrival'])]
+
+  const calculated = recalculateRoutes(routes, DEMO_TRIP.calcDirection)
+  const lockedIndex = DEMO_TRIP.lockedRouteIndex
+  if (!calculated[lockedIndex]) return wrapDemoTrip(calculated)
+
+  // Закрепляем уже рассчитанные времена средней точки (и её выход по расписанию)
+  // и пересчитываем ещё раз: так демо показывает и закрепление, и реальное ожидание транспорта.
+  const pinnedRoutes = calculated.map((route, index) => {
+    if (index !== lockedIndex) return route
+    const spec = DEMO_TRIP.routes[index]
+    return {
+      ...route,
+      dates: spec.lockedDepartureTime
+        ? { ...route.dates, endDate: route.dates.endDate || route.dates.startDate, endTime: spec.lockedDepartureTime }
+        : route.dates,
+      isLocked: true,
+      fixedField: [...new Set([...(route.fixedField || []), 'arrival', 'departure'])],
+    }
+  })
+
+  return wrapDemoTrip(recalculateRoutes(pinnedRoutes, DEMO_TRIP.calcDirection))
+}
+
+function wrapDemoTrip(routes) {
   return createDefaultTrip({
+    title: DEMO_TRIP.title,
+    isDemo: true,
+    currency: DEMO_TRIP.currency,
+    calcDirection: DEMO_TRIP.calcDirection,
+    checklist: DEMO_TRIP.checklist.map((item) => ({ id: nanoid(), ...item })),
+    routes,
+  })
+}
+
+export function cloneTrip(trip) {  return createDefaultTrip({
     ...trip,
     id: nanoid(),
     title: `${getTripDisplayTitle(trip)} (копия)`,

@@ -11,6 +11,7 @@ import { TemplateCards } from './TemplatePicker'
 import { POINT_TYPES } from '../../constants/themes'
 import { formatDuration, getRouteFeasibility, getRouteTimeConflict, getRouteTimingInsights } from '../../utils/timeUtils'
 import { getConflictSuggestions } from '../../lib/conflictSuggestions'
+import { scrollToCheckpoint } from '../../lib/scrollTo'
 import { useNow } from '../../hooks/useNow'
 
 export function TimelineView() {
@@ -27,6 +28,7 @@ export function TimelineView() {
     deleteRoute,
     deleteTrip,
     createTripFromTemplate,
+    createDemoTrip,
     shiftTrip,
     toggleRouteLock,
     setPointType,
@@ -58,16 +60,26 @@ export function TimelineView() {
             Карты подскажут, сколько ехать. Мы рассчитаем, когда собираться и выходить —
             с учётом расписаний транспорта, пересадок и запаса перед событием.
           </p>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[10px] font-medium text-ozon-text-secondary">
+            {['Расписание и ожидание', 'Закрепление времени', 'Заметки и бюджет', 'Чек-лист'].map((feature) => (
+              <span key={feature} className="px-2 py-1 rounded-full bg-ozon-card-gray border border-ozon-line">
+                {feature}
+              </span>
+            ))}
+          </div>
         </div>
 
         <button
           type="button"
-          onClick={() => createTripFromTemplate('arrive-by', { isDemo: true })}
+          onClick={() => createDemoTrip()}
           className="w-full flex items-center justify-center gap-2 py-3.5 rounded-inner bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
         >
           <PlayCircle size={16} />
-          Показать на примере: демо-маршрут на завтра
+          Открыть демо-маршрут со всеми возможностями
         </button>
+        <p className="mt-2 text-center text-[11px] text-ozon-text-secondary">
+          На завтра: расписание автобуса, закреплённое время, заметки, бюджет и чек-лист
+        </p>
 
         <button
           type="button"
@@ -97,7 +109,7 @@ export function TimelineView() {
     )
   }
 
-  const isDemoTrip = (activeTrip.title || '').startsWith('Демо:')
+  const isDemoTrip = activeTrip.isDemo || (activeTrip.title || '').startsWith('Демо:')
 
   const routes = activeTrip.routes || []
   const hasStartRoute = routes.some((r) => r.pointType === POINT_TYPES.start)
@@ -167,9 +179,13 @@ export function TimelineView() {
         >
           <Sparkles size={18} className="text-ozon-accent flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
-            <strong className="block font-semibold mb-0.5">Это демо-маршрут</strong>
-            Поменяйте время события или длительность поездки в карточках ниже —
-            время отправления пересчитается само. Так и с вашим маршрутом.
+            <strong className="block font-semibold mb-1">Это демо-маршрут — попробуйте механики</strong>
+            <ul className="space-y-1">
+              <li><span className="font-semibold">Закрепление времени:</span> «Кофейня» закреплена — снимите замок в её карточке или измените время.</li>
+              <li><span className="font-semibold">Пересчёт:</span> поменяйте длительность пребывания или время события — остальные точки пересчитаются сами.</li>
+              <li><span className="font-semibold">Расписание, заметки и бюджет:</span> раскройте переезд или карточку точки, чтобы увидеть интервалы, ожидание, заметки и стоимость.</li>
+              <li><span className="font-semibold">Сводка:</span> нажмите на предупреждение или чип остановки — страница прокрутит к нужной точке.</li>
+            </ul>
           </div>
           <button type="button" onClick={() => setDismissedDemoHint(true)} className="text-ozon-accent hover:text-blue-800" aria-label="Закрыть подсказку">
             <X size={15} />
@@ -184,13 +200,18 @@ export function TimelineView() {
         >
           <TriangleAlert size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs leading-relaxed">
-            <strong className="block font-semibold mb-0.5">
+            <button
+              type="button"
+              onClick={() => scrollToCheckpoint(suggestions?.conflictRouteId)}
+              className="block font-semibold mb-0.5 text-left hover:underline underline-offset-2"
+              title="Перейти к проблемной точке"
+            >
               {hasDeadlineConflict
                 ? `К опозданию ведёт: ${suggestions?.conflictRouteName}`
                 : suggestions
                   ? `Конфликт: ${suggestions.conflictRouteName}`
                   : 'Обнаружен конфликт времени'}
-            </strong>
+            </button>
             {suggestions
               ? `Опоздание — ${formatDuration(suggestions.shortfallMinutes)}.${suggestions.stayFix ? ' Можно исправить маршрут одним нажатием:' : ''}`
               : 'Прибытие в отмеченную точку раньше, чем возможно отправление из предыдущей. Проверьте длительность переездов или смените режим расчёта.'}
@@ -248,9 +269,9 @@ export function TimelineView() {
           const newRoute = addRoute(activeTripId, { destination: { name: '' } }, routes[0]?.id, 'before')
           if (newRoute) setPointType(activeTripId, newRoute.id, POINT_TYPES.start)
         }}
-        className="w-full mb-2 py-3.5 rounded-card border border-dashed border-ozon-dotBorder bg-white/50 text-sm font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-2"
+        className="w-full mb-2 py-2.5 rounded-inner border border-dashed border-ozon-dotBorder bg-white/50 text-xs font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-1.5"
       >
-        <Plus size={16} />
+        <Plus size={14} />
         Добавить в начало маршрута
       </button>
 
@@ -288,8 +309,6 @@ export function TimelineView() {
                       onStartRoute={(tripId, routeId) => setPointType(tripId, routeId, POINT_TYPES.start)}
                       onFinishRoute={(tripId, routeId) => setPointType(tripId, routeId, POINT_TYPES.finish)}
                       onPointTypeChange={(tripId, routeId, pointType) => setPointType(tripId, routeId, pointType)}
-                      onAddRouteBefore={(tripId, refId) => addRoute(tripId, {}, refId, 'before')}
-                      onAddRouteAfter={(tripId, refId) => addRoute(tripId, {}, refId, 'after')}
                       onDelete={deleteRoute}
                       onUndoDelete={undoLastDelete}
                       onToggleLock={toggleRouteLock}
@@ -310,7 +329,6 @@ export function TimelineView() {
                     <div className="w-14 sm:w-20 flex-shrink-0 flex flex-col items-center">
                       <TransitionTimelineItem
                         transportType={route.transportType || 'walking'}
-                        travelDuration={route.travelDuration}
                       />
                     </div>
                     <div className="flex-1 min-w-0 py-0.5">
@@ -320,6 +338,7 @@ export function TimelineView() {
                         tripId={activeTripId}
                         currency={activeTrip.currency || '₽'}
                         onUpdate={updateRoute}
+                        onAddRouteBetween={() => addRoute(activeTripId, {}, routes[index + 1].id, 'before')}
                         isTravelDurationFixed={route.fixedField?.includes('travelDuration') || false}
                         isCollapsed={isCollapsed}
                         />
@@ -338,9 +357,9 @@ export function TimelineView() {
           const newRoute = addRoute(activeTripId, { destination: { name: '' } })
           if (newRoute) setPointType(activeTripId, newRoute.id, POINT_TYPES.finish)
         }}
-        className="w-full mt-2 py-3.5 rounded-card border border-dashed border-ozon-dotBorder bg-white/50 text-sm font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-2"
+        className="w-full mt-2 py-2.5 rounded-inner border border-dashed border-ozon-dotBorder bg-white/50 text-xs font-semibold text-ozon-accent hover:bg-white hover:border-ozon-accent transition-all flex items-center justify-center gap-1.5"
       >
-        <Plus size={16} />
+        <Plus size={14} />
         Добавить точку в конец маршрута
       </button>
     </div>

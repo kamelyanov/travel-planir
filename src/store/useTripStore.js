@@ -6,6 +6,7 @@ import {
   createDefaultRoute,
   createDefaultTrip,
   cloneTrip,
+  createDemoTrip as buildDemoTrip,
   instantiateTemplate,
 } from '../lib/tripFactory'
 import {
@@ -92,6 +93,13 @@ export const useTripStore = create((set, get) => ({
   createTripFromTemplate: (templateId, options = {}) => {
     const { trips } = get()
     const newTrip = instantiateTemplate(templateId, options)
+    set({ ...persistTrips([...trips, newTrip], newTrip.id) })
+    return newTrip
+  },
+
+  createDemoTrip: () => {
+    const { trips } = get()
+    const newTrip = buildDemoTrip()
     set({ ...persistTrips([...trips, newTrip], newTrip.id) })
     return newTrip
   },

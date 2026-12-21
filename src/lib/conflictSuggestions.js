@@ -30,6 +30,7 @@ export function getConflictSuggestions(routes, insights, direction = 'forward') 
 
   return {
     conflictRouteName: bestStay?.routeName || routes[conflictIndex]?.destination?.name || `Точка ${conflictIndex + 1}`,
+    conflictRouteId: routes[conflictIndex]?.id || null,
     shortfallMinutes,
     stayFix: bestStay
       ? {

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { format, parse } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { AlarmClock, ArrowRight, CalendarPlus, Check, Clock3, Coffee, Copy, MoreHorizontal, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
-import { formatDuration, getRouteFeasibility, getTripSummary, hasEventTimeError } from '../../utils/timeUtils'
+import { AlarmClock, ArrowDown, ArrowRight, CalendarPlus, Check, Clock3, Coffee, Copy, MoreHorizontal, Printer, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
+import { formatDuration, getRouteFeasibility, getTimeConflicts, getTripSummary, hasEventTimeError } from '../../utils/timeUtils'
 import { useNow } from '../../hooks/useNow'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
-import { copyTripSummary, exportTripToCalendar } from '../../lib/exportUtils'
+import { copyTripSummary, exportTripToCalendar, printTripSummary } from '../../lib/exportUtils'
+import { scrollToCheckpoint } from '../../lib/scrollTo'
 
 const CURRENCIES = ['₽', '$', '€', '₸', '¥']
 
@@ -28,8 +29,12 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
   const hasPreparation = summary.startTime !== summary.leaveTime
   const hasManualEdits = (trip.routes || []).some((route) => (route.fixedField?.length > 0) || route.isLocked)
   const now = useNow()
-  const feasibility = getRouteFeasibility(trip.routes || [], { direction, now })
-  const missingEventTime = hasEventTimeError(trip.routes || [], direction)
+  const routes = trip.routes || []
+  const feasibility = getRouteFeasibility(routes, { direction, now })
+  const missingEventTime = hasEventTimeError(routes, direction)
+  const conflictRouteIds = getTimeConflicts(routes).map((index) => routes[index]?.id).filter(Boolean)
+  const finishRouteId = routes[routes.length - 1]?.id
+  const feasibilityRouteId = routes[feasibility.conflictingRouteIndex]?.id || finishRouteId
   const isLate = summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 0
   const isLowBuffer = !isLate && summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 10
   const leaveFlash = useFlashOnChange(summary.leaveTime)
@@ -78,10 +83,15 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
             </div>
           </div>
           {conflictsCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-200 bg-amber-400/10 border border-amber-300/20 px-2.5 py-1 rounded-full flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => scrollToCheckpoint(conflictRouteIds[0])}
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-200 bg-amber-400/10 border border-amber-300/20 px-2.5 py-1 rounded-full flex-shrink-0 hover:bg-amber-400/20 transition-colors"
+              title="Перейти к проблемной точке"
+            >
               <TriangleAlert size={12} />
               {conflictsCount}
-            </span>
+            </button>
           )}
         </div>
 
@@ -95,6 +105,14 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
                 : feasibility.reason === 'lower-bound'
                   ? 'Расчётное начало сборов раньше 05:00. Сдвиньте событие позже или сократите пребывание.'
                   : 'Не хватает времени до жёсткого дедлайна — проблемная точка отмечена красной рамкой ниже.'}
+              <button
+                type="button"
+                onClick={() => scrollToCheckpoint(feasibilityRouteId)}
+                className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-red-200 hover:text-white transition-colors"
+              >
+                Показать точку
+                <ArrowDown size={11} />
+              </button>
             </div>
           </div>
         )}
@@ -102,9 +120,19 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
         {missingEventTime && (
           <div className="mb-4 rounded-inner bg-amber-400/10 border border-amber-300/40 px-3.5 py-2.5 flex items-start gap-2.5" role="alert">
             <TriangleAlert size={16} className="text-amber-300 flex-shrink-0 mt-0.5" />
-            <p className="text-xs leading-relaxed text-amber-100">
-              Укажите <strong>время события</strong> в финишной точке ниже — без него расчёт в режиме «К прибытию» отключён.
-            </p>
+            <div className="text-xs leading-relaxed text-amber-100">
+              <p>
+                Укажите <strong>время события</strong> в финишной точке ниже — без него расчёт в режиме «К прибытию» отключён.
+              </p>
+              <button
+                type="button"
+                onClick={() => scrollToCheckpoint(finishRouteId)}
+                className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-200 hover:text-white transition-colors"
+              >
+                Перейти к финишной точке
+                <ArrowDown size={11} />
+              </button>
+            </div>
           </div>
         )}
 
@@ -170,19 +198,21 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
               В пути {formatDuration(summary.travelMinutes + summary.waitMinutes)}
             </span>
             {summary.eventTime && (isLowBuffer || isLate) && (
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full tnum border ${
+            <button
+              type="button"
+              onClick={() => scrollToCheckpoint(finishRouteId)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full tnum border transition-colors ${
                 isLate
-                  ? 'bg-red-400/15 text-red-200 border-red-400/40 font-semibold'
+                  ? 'bg-red-400/15 text-red-200 border-red-400/40 font-semibold hover:bg-red-400/25'
                   : isLowBuffer
-                    ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold'
+                    ? 'bg-amber-400/15 text-amber-200 border-amber-400/40 font-semibold hover:bg-amber-400/25'
                     : 'bg-slate-800 text-slate-200 border-transparent'
               }`}
-              title={isLate ? 'Прибытие позже события' : 'Фактический запас меньше 10 минут — высокий риск опоздать'}
+              title={isLate ? 'Прибытие позже события — перейти к финишной точке' : 'Фактический запас меньше 10 минут — перейти к финишной точке'}
             >
               {(isLowBuffer || isLate) && <TriangleAlert size={11} className={isLate ? 'text-red-300' : 'text-amber-300'} />}
               {isLate ? `Опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes)}` : `Фактический запас ${summary.actualArrivalBufferMinutes} мин · риск опоздать`}
-            </span>
+            </button>
             )}
           </div>
         )}
@@ -190,17 +220,22 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
         {summary.stops?.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] print-hidden">
             {summary.stops.map((stop) => (
-              <span
+              <button
                 key={stop.id}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg tnum ${
-                  stop.hasConflict ? 'bg-red-400/15 text-red-200 font-semibold' : 'bg-slate-800 text-slate-200'
+                type="button"
+                onClick={() => scrollToCheckpoint(stop.id)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg tnum transition-colors ${
+                  stop.hasConflict
+                    ? 'bg-red-400/15 text-red-200 font-semibold hover:bg-red-400/25'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
                 }`}
+                title="Перейти к точке"
               >
                 <Coffee size={11} className={stop.hasConflict ? 'text-red-300' : 'text-blue-300'} />
                 {stop.name}: {stop.hasConflict
                   ? `максимум ${formatDuration(stop.maxStayMinutes)}`
                   : `${formatDuration(stop.stayMinutes)}${stop.maxStayMinutes > stop.stayMinutes ? ` · можно до ${formatDuration(stop.maxStayMinutes)}` : ''}`}
-              </span>
+              </button>
             ))}
           </div>
         )}
@@ -259,7 +294,7 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
                   </button>
                   <button
                     type="button"
-                    onClick={() => { window.print(); setShowMore(false) }}
+                    onClick={() => { printTripSummary(trip); setShowMore(false) }}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors"
                   >
                     <Printer size={12} />
@@ -341,10 +376,15 @@ export function TripSummaryCard({ trip, conflictsCount = 0, onRecalculate, onShi
                 {summary.endTime || '--:--'}
               </span>
               {conflictsCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-400/10 px-1.5 py-1 rounded-lg" title="Конфликт времени">
+                <button
+                  type="button"
+                  onClick={() => scrollToCheckpoint(conflictRouteIds[0])}
+                  className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-400/10 px-1.5 py-1 rounded-lg hover:bg-amber-400/20 transition-colors"
+                  title="Перейти к проблемной точке"
+                >
                   <TriangleAlert size={12} />
                   {conflictsCount}
-                </span>
+                </button>
               )}
               {hasManualEdits && !missingEventTime && (
                 <button

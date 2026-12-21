@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { TRIP_TEMPLATES } from '../data/tripTemplates'
 import { getRouteTimingInsights, getTripSummary } from '../utils/timeUtils'
-import { cloneTrip, createDefaultRoute, instantiateTemplate } from './tripFactory'
-import { buildTripIcs, buildTripText } from './exportUtils'
+import { cloneTrip, createDefaultRoute, createDemoTrip, instantiateTemplate } from './tripFactory'
+import { buildTripIcs, buildTripPrintHtml, buildTripText } from './exportUtils'
 import { getConflictSuggestions } from './conflictSuggestions'
 
 describe('tripFactory templates and duplication', () => {
@@ -22,6 +22,49 @@ describe('tripFactory templates and duplication', () => {
     expect(copy.title).toContain('(копия)')
     expect(copy.routes.map((r) => r.id)).not.toEqual(original.routes.map((r) => r.id))
     expect(getTripSummary(copy).leaveTime).toBe(getTripSummary(original).leaveTime)
+  })
+})
+
+describe('demo trip and printable summary', () => {
+  it('builds a conflict-free showcase demo trip covering all mechanics', () => {
+    const trip = createDemoTrip()
+    const summary = getTripSummary(trip)
+
+    expect(trip.isDemo).toBe(true)
+    expect(trip.routes).toHaveLength(4)
+    expect(summary.hasSchedule).toBe(true)
+    expect(summary.totalCost).toBeGreaterThan(0)
+    expect(summary.waitMinutes).toBeGreaterThan(0)
+    expect(summary.eventTime).toBe('19:00')
+    expect(trip.routes.some((route) => route.notes)).toBe(true)
+    expect(trip.routes.some((route) => route.details)).toBe(true)
+    expect(trip.routes.some((route, index) => index < trip.routes.length - 1 && route.headwayMinutes > 0)).toBe(true)
+    expect(trip.checklist.length).toBeGreaterThan(0)
+    expect(trip.checklist.some((item) => item.done)).toBe(true)
+
+    const lockedIndex = trip.routes.findIndex((route) => route.isLocked)
+    expect(lockedIndex).toBeGreaterThanOrEqual(0)
+    expect(trip.routes[lockedIndex].fixedField).toEqual(expect.arrayContaining(['arrival', 'departure']))
+
+    expect(getRouteTimingInsights(trip.routes).some((insight) => insight.hasConflict)).toBe(false)
+  })
+
+  it('builds a standalone printable summary with points, legs, notes and checklist', () => {
+    const trip = createDemoTrip()
+    const html = buildTripPrintHtml(trip)
+
+    expect(html).toContain('<!doctype html>')
+    expect(html).toContain('Демо: вечер в городе')
+    expect(html).toContain('Маршрут по точкам')
+    expect(html).toContain('Кофейня')
+    expect(html).toContain('Пешком')
+    expect(html).toContain('Столик у окна')
+    expect(html).toContain('Чек-лист перед выходом')
+    expect(html).toContain('Бюджет')
+    expect(html).toContain('время закреплено')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('undefined')
+    expect(html).not.toContain('NaN')
   })
 })
 

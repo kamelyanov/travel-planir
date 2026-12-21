@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, Palette, Settings2, Trash2, ChevronDown, ChevronUp, Play, Flag, Plus } from 'lucide-react'
+import { Lock, Unlock, Palette, Settings2, StickyNote, Trash2, ChevronDown, ChevronUp, Play, Flag } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { BUFFER_PRESETS } from '../../data/tripTemplates'
 import { formatDuration, getActualArrivalBufferMinutes, getPreparationTime, getRouteTimeConflict, previewRouteUpdate } from '../../utils/timeUtils'
@@ -27,8 +27,6 @@ export function CheckpointCard({
   onPinField,
   onUpdate,
   onColorThemeChange,
-  onAddRouteBefore,
-  onAddRouteAfter,
   hasConflict = false,
   feasibilityConflict = null,
   direction = 'forward',
@@ -162,7 +160,7 @@ export function CheckpointCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0 }}
       transition={{ duration: 0.18 }}
-      className={`w-full rounded-card border shadow-card overflow-hidden transition-shadow hover:shadow-card-hover ${
+      className={`w-full rounded-card border shadow-card overflow-hidden transition-shadow hover:shadow-card-hover scroll-mt-32 ${
         hasConflict ? 'border-red-500 ring-2 ring-red-500/40' : 'border-ozon-line'
       }`}
       style={{ backgroundColor: themeConfig.card }}
@@ -192,7 +190,7 @@ export function CheckpointCard({
             className="flex-1 min-w-0 text-left"
             onClick={() => setIsEditing(!isEditing)}
           >
-            <h3 className="text-sm font-semibold truncate text-ozon-text-primary" onDoubleClick={() => setIsTitleEditing(true)}>
+            <h3 className="text-sm font-semibold truncate text-ozon-text-primary" onDoubleClick={() => setIsTitleEditing(true)} title="Двойной клик — переименовать">
               {title}
             </h3>
             <div className="text-[11px] text-ozon-text-secondary mt-0.5">
@@ -204,6 +202,12 @@ export function CheckpointCard({
                   ? 'Фактическое прибытие и время события'
                   : `Пребывание: ${formatDuration(stayDuration)}${stayLimitLabel}`}
             </div>
+            {route.notes && (
+              <div className="flex items-center gap-1 text-[10px] text-ozon-text-secondary mt-0.5 min-w-0">
+                <StickyNote size={10} className="flex-shrink-0" />
+                <span className="truncate">{route.notes}</span>
+              </div>
+            )}
           </button>
         )}
 
@@ -230,13 +234,6 @@ export function CheckpointCard({
           )}
           {isStart && <Play size={13} className="text-emerald-600 mx-1" />}
           {isFinish && <Flag size={13} className="text-rose-600 mx-1" />}
-          <button
-            type="button"
-            onClick={() => setIsTitleEditing(true)}
-            className="hidden sm:block px-2 py-1 rounded-lg text-[10px] font-medium text-ozon-text-secondary hover:bg-white/70 transition-colors"
-          >
-            Переименовать
-          </button>
           <button
             type="button"
             onClick={() => onToggleLock(tripId, route.id)}
@@ -454,29 +451,6 @@ export function CheckpointCard({
               </Collapsible>
             </div>
       </Collapsible>
-
-      <div className="flex gap-2 px-4 pb-4">
-        {!isStart && (
-          <button
-            type="button"
-            onClick={() => onAddRouteBefore(tripId, route.id)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
-          >
-            <Plus size={12} />
-            Добавить до
-          </button>
-        )}
-        {!isFinish && (
-          <button
-            type="button"
-            onClick={() => onAddRouteAfter(tripId, route.id)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-button text-[11px] font-medium bg-white/70 text-ozon-text-secondary hover:text-ozon-accent border border-ozon-line transition-colors"
-          >
-            <Plus size={12} />
-            Добавить после
-          </button>
-        )}
-      </div>
     </motion.article>
   )
 }
