@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRouteTimeConflict, getTripSummary } from '../utils/timeUtils'
+import { resolveAlternatives } from '../lib/alternatives'
 
 function createLocalStorageMock() {
   const store = new Map()
@@ -98,5 +99,182 @@ describe('useTripStore trip management actions', () => {
     useTripStore.getState().undoLastDelete()
     expect(useTripStore.getState().activeTripId).toBe(trip.id)
     expect(useTripStore.getState().getActiveTrip().routes).toHaveLength(3)
+  })
+
+  it('stores snapped canvas layout and reorders routes via connectRoutes', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('arrive-by', { isDemo: true })
+    const [start, station, finish] = trip.routes
+
+    useTripStore.getState().updateTripLayout(trip.id, station.id, { x: 119.6, y: 48.2 })
+    expect(useTripStore.getState().getActiveTrip().layout[station.id]).toEqual({ x: 120, y: 48 })
+
+    useTripStore.getState().connectRoutes(trip.id, start.id, finish.id)
+    const reordered = useTripStore.getState().getActiveTrip().routes
+    expect(reordered.map((route) => route.id)).toEqual([start.id, finish.id, station.id])
+
+    useTripStore.getState().connectRoutes(trip.id, start.id, start.id)
+    expect(useTripStore.getState().getActiveTrip().routes.map((route) => route.id))
+      .toEqual([start.id, finish.id, station.id])
+  })
+
+  it('detaches a linked point outside the route, recalculates the chain and restores it via undo', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [start, station, finish] = trip.routes
+    useTripStore.getState().updateTripLayout(trip.id, start.id, { x: 96, y: 300 })
+    useTripStore.getState().updateTripLayout(trip.id, station.id, { x: 520, y: 300 })
+    useTripStore.getState().updateTripLayout(trip.id, finish.id, { x: 944, y: 300 })
+    const alternative = useTripStore.getState().addAlternative(trip.id, station.id, finish.id)
+    const before = getTripSummary(useTripStore.getState().getActiveTrip())
+
+    const detached = useTripStore.getState().detachRoute(trip.id, station.id)
+    let current = useTripStore.getState().getActiveTrip()
+
+    expect(detached.id).toBe(station.id)
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, finish.id])
+    expect(current.routes.map((route) => route.pointType)).toEqual(['start', 'finish'])
+    expect(current.detachedRoutes.map((route) => route.id)).toEqual([station.id])
+    expect(current.alternatives).toHaveLength(0)
+    expect(current.layout[station.id].y).toBeGreaterThan(current.layout[finish.id].y)
+    expect(getTripSummary(current).totalMinutes).toBeLessThan(before.totalMinutes)
+    expect(getTripSummary(current).stops.some((stop) => stop.id === station.id)).toBe(false)
+    expect(useTripStore.getState().detachRoute(trip.id, start.id)).toBeNull()
+
+    useTripStore.getState().undoLastDelete()
+    current = useTripStore.getState().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, station.id, finish.id])
+    expect(current.detachedRoutes).toEqual([])
+    expect(current.alternatives).toHaveLength(1)
+    expect(current.alternatives[0].id).toBe(alternative.id)
+    expect(current.layout[station.id]).toEqual({ x: 520, y: 300 })
+  })
+
+  it('reinserts a detached card before or after a main route point with recalculation', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [start, station, finish] = trip.routes
+    const store = useTripStore.getState
+
+    store().detachRoute(trip.id, station.id)
+    store().connectRoutes(trip.id, start.id, station.id)
+    let current = store().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, station.id, finish.id])
+    expect(current.routes.map((route) => route.pointType)).toEqual(['start', 'normal', 'finish'])
+    expect(current.detachedRoutes).toEqual([])
+    expect(current.routes[1].dates.startTime).not.toBe('')
+
+    store().detachRoute(trip.id, station.id)
+    store().connectRoutes(trip.id, station.id, finish.id)
+    current = store().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, station.id, finish.id])
+    expect(current.detachedRoutes).toEqual([])
+
+    store().detachRoute(trip.id, station.id)
+    store().connectRoutes(trip.id, finish.id, station.id)
+    current = store().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, finish.id, station.id])
+    expect(current.routes.map((route) => route.pointType)).toEqual(['start', 'normal', 'finish'])
+    expect(current.detachedRoutes).toEqual([])
+
+    store().detachRoute(trip.id, station.id)
+    store().deleteRoute(trip.id, station.id)
+    expect(store().getActiveTrip().detachedRoutes).toEqual([])
+    store().undoLastDelete()
+    expect(store().getActiveTrip().detachedRoutes.map((route) => route.id)).toEqual([station.id])
+  })
+
+  it('creates an alternative, recalculates it and reports timing/cost deltas', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [, station, finish] = trip.routes
+    const created = useTripStore.getState().addAlternative(trip.id, station.id, finish.id)
+    expect(created).not.toBeNull()
+    expect(created.routes[0].dates.startTime).toBe('10:05')
+
+    const initial = resolveAlternatives(useTripStore.getState().getActiveTrip())[0]
+    expect(initial.comparison.arrivalDeltaMinutes).toBe(60)
+
+    useTripStore.getState().updateAlternativeEntryLeg(trip.id, created.id, {
+      travelDuration: 10,
+      headwayMinutes: 0,
+      cost: 20,
+    })
+    useTripStore.getState().updateAlternativeRoute(trip.id, created.id, created.routes[0].id, {
+      travelDuration: 10,
+      stayDuration: 5,
+      headwayMinutes: 0,
+    })
+    const faster = resolveAlternatives(useTripStore.getState().getActiveTrip())[0]
+    expect(faster.routes[0].dates.startTime).toBe('09:20')
+    expect(faster.routes[0].dates.endTime).toBe('09:25')
+    expect(faster.comparison.arrivalDeltaMinutes).toBe(-30)
+    expect(faster.comparison.costDelta).toBe(20)
+    expect(faster.comparison.hasConflict).toBe(false)
+
+    useTripStore.getState().shiftTrip(trip.id, 15)
+    const shifted = resolveAlternatives(useTripStore.getState().getActiveTrip())[0]
+    expect(shifted.routes[0].dates.startTime).toBe('09:35')
+    expect(shifted.comparison.arrivalDeltaMinutes).toBe(-35)
+  })
+
+  it('reorders, reattaches and deletes alternative routes with undo', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [start, station, finish] = trip.routes
+    const alternative = useTripStore.getState().addAlternative(trip.id, station.id, finish.id)
+    const firstId = alternative.routes[0].id
+    useTripStore.getState().addAlternativeRoute(
+      trip.id,
+      alternative.id,
+      { destination: { name: 'Второй объезд', address: '' } },
+      firstId,
+      'after'
+    )
+    let current = useTripStore.getState().getActiveTrip().alternatives[0]
+    expect(current.routes).toHaveLength(2)
+    const secondId = current.routes[1].id
+
+    useTripStore.getState().reorderAlternative(trip.id, alternative.id, secondId, firstId)
+    current = useTripStore.getState().getActiveTrip().alternatives[0]
+    expect(current.routes.map((route) => route.id)).toEqual([secondId, firstId])
+
+    useTripStore.getState().placeAlternativeRoute(trip.id, alternative.id, secondId, 'end')
+    current = useTripStore.getState().getActiveTrip().alternatives[0]
+    expect(current.routes.map((route) => route.id)).toEqual([firstId, secondId])
+
+    useTripStore.getState().setAlternativeJoin(trip.id, alternative.id, station.id)
+    expect(useTripStore.getState().getActiveTrip().alternatives[0].joinRouteId).toBe(finish.id)
+
+    useTripStore.getState().setAlternativeFork(trip.id, alternative.id, start.id)
+    expect(useTripStore.getState().getActiveTrip().alternatives[0].forkRouteId).toBe(start.id)
+
+    useTripStore.getState().updateAlternativeLayout(trip.id, alternative.id, firstId, { x: 250.4, y: 601.6 })
+    expect(useTripStore.getState().getActiveTrip().alternatives[0].layout[firstId]).toEqual({ x: 250, y: 602 })
+
+    useTripStore.getState().deleteAlternativeRoute(trip.id, alternative.id, secondId)
+    current = useTripStore.getState().getActiveTrip().alternatives[0]
+    expect(current.routes.map((route) => route.id)).toEqual([firstId])
+
+    useTripStore.getState().deleteAlternative(trip.id, alternative.id)
+    expect(useTripStore.getState().getActiveTrip().alternatives).toHaveLength(0)
+
+    useTripStore.getState().undoLastDelete()
+    current = useTripStore.getState().getActiveTrip().alternatives[0]
+    expect(current.routes.map((route) => route.id)).toEqual([firstId])
+  })
+
+  it('restores linked alternatives when undoing deletion of a main route', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [, station, finish] = trip.routes
+    const alternative = useTripStore.getState().addAlternative(trip.id, station.id, finish.id)
+
+    useTripStore.getState().deleteRoute(trip.id, station.id)
+    let currentTrip = useTripStore.getState().getActiveTrip()
+    expect(currentTrip.routes).toHaveLength(2)
+    expect(currentTrip.alternatives).toHaveLength(0)
+
+    useTripStore.getState().undoLastDelete()
+    currentTrip = useTripStore.getState().getActiveTrip()
+    expect(currentTrip.routes).toHaveLength(3)
+    expect(currentTrip.alternatives).toHaveLength(1)
+    expect(currentTrip.alternatives[0].id).toBe(alternative.id)
+    expect(currentTrip.alternatives[0].forkRouteId).toBe(station.id)
+    expect(currentTrip.alternatives[0].routes).toHaveLength(1)
   })
 })

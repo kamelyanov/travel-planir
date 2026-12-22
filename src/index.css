@@ -7,9 +7,21 @@
     @apply box-border;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
-    @apply bg-ozon-bg text-ozon-text-primary antialiased;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    @apply bg-canvas text-ink antialiased overflow-hidden;
+    font-family: 'Inter', 'Geist', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  input[type='date'],
+  input[type='time'] {
+    color-scheme: dark;
   }
 }
 
@@ -28,23 +40,38 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-ozon-line rounded-full;
+    @apply bg-white/10 rounded-full;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-ozon-text-secondary;
+    @apply bg-white/20;
+  }
+
+  .glass-panel {
+    @apply rounded-card border border-line bg-surface-glass backdrop-blur-2xl shadow-glass;
+  }
+
+  .hud-pill {
+    @apply rounded-full border border-line bg-surface-glass backdrop-blur-2xl shadow-dock;
+  }
+
+  .canvas-dots {
+    background-color: #0a0a0b;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1.4px, transparent 1.4px);
+    background-size: 24px 24px;
+    background-position: center;
   }
 
   .ozon-input {
-    @apply w-full px-3 py-2.5 bg-white border border-ozon-line rounded-inner
-           text-ozon-text-primary text-sm tnum placeholder:text-ozon-text-secondary
-           focus:outline-none focus:ring-2 focus:ring-ozon-accent/20 focus:border-ozon-accent
+    @apply w-full px-3 py-2.5 bg-surface-raised border border-line rounded-inner
+           text-ink text-sm tnum placeholder:text-ink-dim
+           focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent
            transition-all duration-200;
   }
 
   .ozon-input:disabled,
   .ozon-input[readonly] {
-    @apply bg-ozon-card-gray cursor-not-allowed opacity-70;
+    @apply bg-surface/60 cursor-not-allowed opacity-70;
   }
 
   .ozon-input[type='date'] {
@@ -58,22 +85,23 @@
     margin: 0 2px 0 0;
     flex-shrink: 0;
     cursor: pointer;
+    opacity: 0.55;
   }
 
   .ozon-time-readonly {
-    @apply w-full min-w-0 px-2.5 py-2.5 bg-ozon-badge-gray/60 border border-transparent rounded-inner
-           text-ozon-text-secondary text-sm font-medium tnum flex items-center justify-between gap-1
+    @apply w-full min-w-0 px-2.5 py-2.5 bg-white/[0.045] border border-line rounded-inner
+           text-ink-muted text-sm font-medium tnum flex items-center justify-between gap-1
            cursor-default select-none;
   }
 
   @keyframes flash-value {
     0% {
-      background-color: rgba(250, 204, 21, 0.45);
-      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35);
+      background-color: rgba(59, 130, 246, 0.35);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
     }
     100% {
       background-color: transparent;
-      box-shadow: 0 0 0 0 rgba(250, 204, 21, 0);
+      box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
     }
   }
 
@@ -82,56 +110,125 @@
   }
 
   .ozon-label {
-    @apply block text-[11px] font-semibold uppercase tracking-wider text-ozon-text-secondary mb-1.5;
+    @apply block text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted mb-1.5;
   }
 
   .ozon-btn {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-button
            text-sm font-medium transition-all duration-200 cursor-pointer
-           disabled:opacity-50 disabled:cursor-not-allowed;
+           disabled:opacity-40 disabled:cursor-not-allowed;
   }
 
   .ozon-btn-primary {
-    @apply ozon-btn bg-ozon-accent text-white hover:bg-blue-700 active:bg-blue-800 shadow-sm;
+    @apply ozon-btn bg-accent text-white hover:bg-accent-hover shadow-sm;
   }
 
   .ozon-btn-secondary {
-    @apply ozon-btn bg-ozon-card-gray text-ozon-text-primary border border-ozon-line hover:bg-ozon-badge-gray;
+    @apply ozon-btn bg-white/[0.06] text-ink border border-line hover:bg-white/[0.1];
   }
 
   .ozon-btn-danger {
-    @apply ozon-btn bg-ozon-dot-red text-white hover:bg-red-700 active:bg-red-800;
+    @apply ozon-btn bg-danger text-white hover:bg-rose-600;
   }
 
   .ozon-btn-ghost {
-    @apply ozon-btn bg-transparent text-ozon-text-secondary hover:bg-ozon-card-gray hover:text-ozon-text-primary;
+    @apply ozon-btn bg-transparent text-ink-muted hover:bg-white/[0.06] hover:text-ink;
+  }
+
+  /* ---------- React Flow surface ---------- */
+  .react-flow {
+    --xy-background-color: #0a0a0b;
+    background: #0a0a0b;
+  }
+
+  .react-flow__attribution {
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.22) !important;
+    font-size: 9px;
+    padding: 0 6px 0 0 !important;
+    margin: 0 !important;
+  }
+
+  .react-flow__attribution a {
+    color: inherit !important;
+  }
+
+  .react-flow__node {
+    font-family: inherit;
+    border: none;
+    background: transparent;
+    padding: 0;
+    width: auto;
+  }
+
+  .react-flow__node.selected {
+    box-shadow: none;
+  }
+
+  .react-flow__handle {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: #0a0a0b;
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .react-flow__handle-left {
+    left: -6px;
+  }
+
+  .react-flow__handle-right {
+    right: -6px;
+  }
+
+  .react-flow__node:hover .react-flow__handle,
+  .react-flow__handle:hover,
+  .react-flow__handle.connectingfrom,
+  .react-flow__handle.connectingto {
+    border-color: #3b82f6;
+    background: #3b82f6;
+    box-shadow: 0 0 0 5px rgba(59, 130, 246, 0.18);
+    transform: scale(1.2);
+  }
+
+  .react-flow__connection-path {
+    stroke: #3b82f6;
+    stroke-width: 2;
+    stroke-dasharray: 6 6;
+    animation: edge-flow 0.8s linear infinite;
+  }
+
+  .react-flow__edge {
+    cursor: pointer;
+  }
+
+  .react-flow__edge-path {
+    transition: stroke 0.18s ease, stroke-width 0.18s ease;
+  }
+
+  .react-flow__minimap {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.75);
+  }
+
+  .react-flow__pane {
+    cursor: grab;
+  }
+
+  .react-flow__pane.dragging {
+    cursor: grabbing;
   }
 }
 
 @media print {
-  header,
-  footer,
-  button,
-  input,
-  textarea,
   .print-hidden {
     display: none !important;
   }
 
   body {
     background: #ffffff !important;
-  }
-
-  section.sticky {
-    position: static !important;
-    box-shadow: none !important;
-    border: 1px solid #cbd5e1 !important;
-    margin-bottom: 16px !important;
-    page-break-inside: avoid;
-  }
-
-  article {
-    box-shadow: none !important;
-    page-break-inside: avoid;
   }
 }
