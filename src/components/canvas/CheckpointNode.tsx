@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { ChevronRight, Flag, Lock, Play, StickyNote, TriangleAlert, Unlink, Unlock } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
+import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 import { NODE_WIDTH } from '../../lib/canvasLayout'
 import type { CheckpointNodeType } from '../../types/canvas'
 import {
@@ -23,13 +24,18 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     isAlternative,
     alternativeName,
     isDetached,
+    isMobile,
+    onMobileDragReady,
     onToggleLock,
     onRename,
   } = data
 
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(route.destination.name || '')
+  const [isPressing, setIsPressing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const pressTimerRef = useRef<number | null>(null)
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     setTitleValue(route.destination.name || '')
@@ -41,6 +47,18 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
       inputRef.current.select()
     }
   }, [isEditingTitle])
+
+  useEffect(() => () => {
+    if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current)
+  }, [])
+
+  const cancelLongPress = () => {
+    if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current)
+    pressTimerRef.current = null
+    pressOriginRef.current = null
+    setIsPressing(false)
+    if (isMobile) onMobileDragReady?.(route.id, false)
+  }
 
   const isStart = !isDetached && route.pointType === POINT_TYPES.start
   const isFinish = !isDetached && route.pointType === POINT_TYPES.finish
@@ -63,6 +81,8 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     : isStart
       ? route.dates.endTime || route.dates.startTime || '--:--'
       : route.dates.endTime || '--:--'
+  const isLeftFlashing = useFlashOnChange(leftValue)
+  const isRightFlashing = useFlashOnChange(rightValue)
 
   const saveTitle = () => {
     setIsEditingTitle(false)
@@ -76,7 +96,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     : feasibilityMessage || 'Конфликт времени'
 
   const metaLine = isDetached
-    ? 'Вне маршрута · соедините порт с точкой маршрута'
+    ? 'Перетащите на переезд или соедините порт'
     : isStart
     ? (stayDuration > 0 ? `Сборы ${formatDuration(stayDuration)}` : 'Начало маршрута')
     : isFinish
@@ -100,10 +120,14 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   return (
     <div
       id={`checkpoint-${route.id}`}
-      className={`group relative rounded-node border bg-[#141416]/95 backdrop-blur-xl shadow-node transition-[border-color,box-shadow] duration-200 ${
+      className={`checkpoint-card group relative rounded-node border backdrop-blur-xl shadow-node transition-[border-color,box-shadow,translate] duration-300 ${
         isAlternative && !hasConflict && !selected ? 'border-amber-400/40 hover:border-amber-300/70' : borderClass
       } ${isAlternative ? 'ring-1 ring-amber-400/10' : ''}`}
-      style={{ width: NODE_WIDTH }}
+      style={{
+        width: isMobile ? 'min(328px, calc(100vw - 32px))' : NODE_WIDTH,
+        backgroundColor: 'var(--node-surface)',
+        animationDelay: `${Math.min(Math.max(index, 0), 8) * 45}ms`,
+      }}
       title={feasibilityMessage || (hasConflict ? 'Конфликт времени: проверьте длительность пребывания или сдвиньте дедлайн' : undefined)}
     >
       <div
@@ -120,7 +144,11 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         aria-hidden="true"
       />
 
-      <Handle type="target" position={Position.Left} className="!top-1/2" />
+      <Handle
+        type="target"
+        position={isMobile ? Position.Top : Position.Left}
+        className={isMobile ? '!left-1/2' : '!top-1/2'}
+      />
 
       <div className="px-4 pt-3.5 pb-3">
         <div className="flex items-center justify-between gap-2">
@@ -185,12 +213,37 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
             />
           ) : (
             <h3
-              className="text-[15px] font-medium text-ink truncate cursor-text select-none"
+              className={`checkpoint-drag-handle text-[15px] font-medium text-ink truncate select-none transition-[color,transform] ${
+                isMobile ? `touch-pan-y cursor-grab py-0.5 ${isPressing ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
+              }`}
               onDoubleClick={(e) => {
+                if (isMobile) return
                 e.stopPropagation()
                 setIsEditingTitle(true)
               }}
-              title="Двойной клик — переименовать"
+              onPointerDown={(event) => {
+                if (!isMobile || event.button !== 0) return
+                event.currentTarget.setPointerCapture(event.pointerId)
+                pressOriginRef.current = { x: event.clientX, y: event.clientY }
+                setIsPressing(true)
+                pressTimerRef.current = window.setTimeout(() => {
+                  pressTimerRef.current = null
+                  setIsPressing(false)
+                  onMobileDragReady?.(route.id, true)
+                  navigator.vibrate?.(18)
+                }, 380)
+              }}
+              onPointerMove={(event) => {
+                const origin = pressOriginRef.current
+                if (!origin || pressTimerRef.current === null) return
+                if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 9) cancelLongPress()
+              }}
+              onPointerUp={cancelLongPress}
+              onPointerCancel={cancelLongPress}
+              onContextMenu={(event) => {
+                if (isMobile) event.preventDefault()
+              }}
+              title={isMobile ? 'Удерживайте заголовок, чтобы переместить точку' : 'Двойной клик — переименовать'}
             >
               {title}
             </h3>
@@ -198,13 +251,13 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         </div>
 
         <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-white/[0.035] border border-line px-2.5 py-2">
+          <div className={`rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`} style={{ backgroundColor: 'var(--node-field)' }}>
             <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">{leftLabel}</div>
             <div className={`text-lg font-semibold tnum leading-tight ${isStart && stayDuration > 0 ? 'text-ink-muted' : 'text-ink'}`}>
               {leftValue}
             </div>
           </div>
-          <div className="rounded-xl bg-white/[0.035] border border-line px-2.5 py-2">
+          <div className={`rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`} style={{ backgroundColor: 'var(--node-field)' }}>
             <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">{rightLabel}</div>
             <div className={`text-lg font-semibold tnum leading-tight ${isFinish ? 'text-emerald-300' : 'text-ink'}`}>
               {rightValue}
@@ -237,18 +290,22 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         )}
       </div>
 
-      <div className="flex items-center justify-between px-4 py-2 border-t border-line bg-white/[0.015] rounded-b-node">
+      <div className="flex items-center justify-between px-4 py-2 border-t border-line rounded-b-node" style={{ backgroundColor: 'var(--node-footer)' }}>
         <span className="text-[10px] text-ink-dim">
           {isAlternative
             ? 'Альтернативный путь'
             : isDetached
-              ? 'Вне маршрута · потяните порт'
-              : selected ? 'Редактирование справа' : 'Открыть параметры'}
+              ? 'Перетащите на переезд'
+              : isMobile ? 'Удерживайте заголовок для переноса' : selected ? 'Редактирование справа' : 'Открыть параметры'}
         </span>
         <ChevronRight size={12} className={`transition-transform ${selected ? 'text-accent translate-x-0.5' : 'text-ink-dim'}`} />
       </div>
 
-      <Handle type="source" position={Position.Right} className="!top-1/2" />
+      <Handle
+        type="source"
+        position={isMobile ? Position.Bottom : Position.Right}
+        className={isMobile ? '!left-1/2' : '!top-1/2'}
+      />
     </div>
   )
 }

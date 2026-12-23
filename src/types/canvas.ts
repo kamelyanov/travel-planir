@@ -19,6 +19,8 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   alternativeName?: string
   isAlternative?: boolean
   isDetached?: boolean
+  isMobile?: boolean
+  onMobileDragReady?: (routeId: string, ready: boolean) => void
   onToggleLock: (routeId: string) => void
   onRename: (routeId: string, name: string) => void
 }
@@ -33,6 +35,7 @@ export interface TransitionEdgeData extends Record<string, unknown> {
   legRoute?: Route
   isActive: boolean
   isLive: boolean
+  isInsertionTarget?: boolean
   currency: string
   onSelect: (edgeId: string) => void
   alternativeId?: string

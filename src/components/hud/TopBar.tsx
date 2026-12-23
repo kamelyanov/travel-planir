@@ -18,7 +18,9 @@ import { useModalStore } from '../../store/useModalStore'
 import { getTripDisplayTitle } from '../../lib/tripFactory'
 import { getTripSummary } from '../../utils/timeUtils'
 import type { Trip } from '../../types'
+import type { ColorThemeId } from '../../data/colorThemes'
 import { TemplatePickerDialog } from './TemplatePicker'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 function pluralPoints(count: number): string {
   if (count === 1) return 'точка'
@@ -34,6 +36,8 @@ interface TopBarProps {
   checklistRelevant: boolean
   checklistDone: number
   checklistTotal: number
+  themeId: ColorThemeId
+  onThemeChange: (themeId: ColorThemeId) => void
   onToggleSummary: () => void
   onToggleChecklist: () => void
 }
@@ -46,6 +50,8 @@ export function TopBar({
   checklistRelevant,
   checklistDone,
   checklistTotal,
+  themeId,
+  onThemeChange,
   onToggleSummary,
   onToggleChecklist,
 }: TopBarProps) {
@@ -255,6 +261,8 @@ export function TopBar({
               )}
             </>
           )}
+
+          <ThemeSwitcher themeId={themeId} onChange={onThemeChange} />
 
           <div className="relative" ref={moreRef}>
             <button

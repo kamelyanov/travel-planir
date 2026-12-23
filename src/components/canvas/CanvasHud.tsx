@@ -11,7 +11,7 @@ interface CanvasHudProps {
 function minimapNodeColor(node: Node): string {
   const data = node.data as Partial<CheckpointNodeData> | undefined
   if (data?.hasConflict) return '#F43F5E'
-  if (node.selected) return '#3B82F6'
+  if (node.selected) return 'rgb(var(--color-accent))'
   return '#52525B'
 }
 
@@ -29,8 +29,8 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
             nodeColor={minimapNodeColor}
             nodeStrokeWidth={0}
             nodeBorderRadius={6}
-            bgColor="#101012"
-            maskColor="rgba(10, 10, 11, 0.72)"
+            bgColor="rgb(var(--color-canvas-raised))"
+            maskColor="var(--minimap-mask)"
             style={{ width: 196, height: 124 }}
             ariaLabel="Миникарта маршрута"
           />

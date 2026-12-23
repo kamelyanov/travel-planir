@@ -2,6 +2,83 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-canvas: 10 10 11;
+  --color-canvas-raised: 16 16 18;
+  --color-canvas-sunken: 6 6 7;
+  --color-surface: 20 20 22;
+  --color-surface-raised: 26 26 29;
+  --color-surface-hover: 34 34 39;
+  --surface-glass: rgba(18, 18, 20, 0.78);
+  --node-surface: #141416;
+  --node-field: #1b1b1e;
+  --node-footer: #111113;
+  --card-border: rgba(255, 255, 255, 0.12);
+  --color-line: 255 255 255;
+  --color-ink: 250 250 250;
+  --color-ink-muted: 161 161 170;
+  --color-ink-dim: 107 107 116;
+  --color-accent: 59 130 246;
+  --color-accent-hover: 37 99 235;
+  --dot-color: rgba(255, 255, 255, 0.11);
+  --edge-color: rgba(255, 255, 255, 0.42);
+  --minimap-mask: rgba(10, 10, 11, 0.72);
+  --shadow-glass: inset 0 1px 0 rgba(255,255,255,0.04), 0 18px 48px -18px rgba(0,0,0,0.75);
+  --shadow-dock: inset 0 1px 0 rgba(255,255,255,0.06), 0 24px 60px -16px rgba(0,0,0,0.85);
+  --shadow-node: inset 0 1px 0 rgba(255,255,255,0.05), 0 12px 32px -12px rgba(0,0,0,0.7);
+  --shadow-node-hover: inset 0 1px 0 rgba(255,255,255,0.08), 0 20px 44px -14px rgba(0,0,0,0.8);
+}
+
+:root[data-color-theme='midnight'] {
+  --color-canvas: 8 13 26;
+  --color-canvas-raised: 12 20 38;
+  --color-canvas-sunken: 4 8 18;
+  --color-surface: 17 27 48;
+  --color-surface-raised: 23 36 61;
+  --color-surface-hover: 31 47 78;
+  --surface-glass: rgba(12, 21, 39, 0.8);
+  --node-surface: #111b30;
+  --node-field: #1a2946;
+  --node-footer: #0d1629;
+  --card-border: rgba(165, 180, 252, 0.24);
+  --color-line: 165 180 252;
+  --color-ink: 239 242 255;
+  --color-ink-muted: 165 180 215;
+  --color-ink-dim: 100 116 155;
+  --color-accent: 129 140 248;
+  --color-accent-hover: 99 102 241;
+  --dot-color: rgba(129, 140, 248, 0.14);
+  --edge-color: rgba(165, 180, 252, 0.46);
+  --minimap-mask: rgba(8, 13, 26, 0.74);
+}
+
+:root[data-color-theme='porcelain'] {
+  --color-canvas: 243 241 236;
+  --color-canvas-raised: 250 249 246;
+  --color-canvas-sunken: 232 229 222;
+  --color-surface: 255 255 255;
+  --color-surface-raised: 248 247 244;
+  --color-surface-hover: 237 235 230;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --node-surface: #ffffff;
+  --node-field: #f1f0ed;
+  --node-footer: #f7f6f3;
+  --card-border: rgba(38, 38, 42, 0.16);
+  --color-line: 38 38 42;
+  --color-ink: 32 34 38;
+  --color-ink-muted: 92 96 106;
+  --color-ink-dim: 135 137 144;
+  --color-accent: 37 99 235;
+  --color-accent-hover: 29 78 216;
+  --dot-color: rgba(38, 38, 42, 0.14);
+  --edge-color: rgba(38, 38, 42, 0.4);
+  --minimap-mask: rgba(243, 241, 236, 0.72);
+  --shadow-glass: inset 0 1px 0 rgba(255,255,255,0.8), 0 18px 42px -20px rgba(55,48,38,0.28);
+  --shadow-dock: inset 0 1px 0 rgba(255,255,255,0.9), 0 20px 48px -20px rgba(55,48,38,0.3);
+  --shadow-node: inset 0 1px 0 rgba(255,255,255,0.9), 0 10px 28px -12px rgba(55,48,38,0.22);
+  --shadow-node-hover: inset 0 1px 0 rgba(255,255,255,1), 0 18px 36px -14px rgba(55,48,38,0.28);
+}
+
 @layer base {
   * {
     @apply box-border;
@@ -11,17 +88,20 @@
   body,
   #root {
     height: 100%;
+    background-color: rgb(var(--color-canvas));
+    transition: background-color 0.35s ease;
   }
 
   body {
     @apply bg-canvas text-ink antialiased overflow-hidden;
     font-family: 'Inter', 'Geist', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.35s ease, color 0.35s ease;
   }
 
   input[type='date'],
   input[type='time'] {
-    color-scheme: dark;
+    color-scheme: inherit;
   }
 }
 
@@ -56,8 +136,8 @@
   }
 
   .canvas-dots {
-    background-color: #0a0a0b;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1.4px, transparent 1.4px);
+    background-color: rgb(var(--color-canvas));
+    background-image: radial-gradient(var(--dot-color) 1.4px, transparent 1.4px);
     background-size: 24px 24px;
     background-position: center;
   }
@@ -136,9 +216,11 @@
   }
 
   /* ---------- React Flow surface ---------- */
-  .react-flow {
-    --xy-background-color: #0a0a0b;
-    background: #0a0a0b;
+  .react-flow,
+  .react-flow__pane {
+    --xy-background-color: rgb(var(--color-canvas));
+    background-color: rgb(var(--color-canvas)) !important;
+    transition: background-color 0.35s ease;
   }
 
   .react-flow__attribution {
@@ -159,6 +241,11 @@
     background: transparent;
     padding: 0;
     width: auto;
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .react-flow__node.dragging {
+    transition: none;
   }
 
   .react-flow__node.selected {
@@ -169,8 +256,8 @@
     width: 12px;
     height: 12px;
     border-radius: 999px;
-    background: #0a0a0b;
-    border: 2px solid rgba(255, 255, 255, 0.28);
+    background: rgb(var(--color-canvas));
+    border: 2px solid rgba(var(--color-line), 0.3);
     transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
 
@@ -186,14 +273,14 @@
   .react-flow__handle:hover,
   .react-flow__handle.connectingfrom,
   .react-flow__handle.connectingto {
-    border-color: #3b82f6;
-    background: #3b82f6;
-    box-shadow: 0 0 0 5px rgba(59, 130, 246, 0.18);
+    border-color: rgb(var(--color-accent));
+    background: rgb(var(--color-accent));
+    box-shadow: 0 0 0 5px rgba(var(--color-accent), 0.18);
     transform: scale(1.2);
   }
 
   .react-flow__connection-path {
-    stroke: #3b82f6;
+    stroke: rgb(var(--color-accent));
     stroke-width: 2;
     stroke-dasharray: 6 6;
     animation: edge-flow 0.8s linear infinite;
@@ -205,6 +292,57 @@
 
   .react-flow__edge-path {
     transition: stroke 0.18s ease, stroke-width 0.18s ease;
+  }
+
+  @keyframes checkpoint-enter {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes insertion-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--color-accent), 0.28), 0 0 24px rgba(var(--color-accent), 0.35); }
+    50% { box-shadow: 0 0 0 7px rgba(var(--color-accent), 0), 0 0 32px rgba(var(--color-accent), 0.5); }
+  }
+
+  @keyframes edge-calm {
+    to { stroke-dashoffset: -24; }
+  }
+
+  .animate-edge-calm {
+    animation: edge-calm 1.4s linear infinite;
+  }
+
+  .checkpoint-card {
+    border-color: var(--card-border);
+    color: rgb(var(--color-ink));
+    animation: checkpoint-enter 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform-origin: center;
+  }
+
+  .checkpoint-card:hover {
+    translate: 0 -3px;
+  }
+
+  .react-flow__node.dragging .checkpoint-card {
+    animation: none;
+    translate: 0 -2px;
+    scale: 1.015;
+  }
+
+  .edge-particle {
+    filter: drop-shadow(0 0 5px rgb(var(--color-accent)));
+  }
+
+  .animate-insertion-pulse {
+    animation: insertion-pulse 1.4s ease-in-out infinite;
   }
 
   .react-flow__minimap {
@@ -220,6 +358,94 @@
 
   .react-flow__pane.dragging {
     cursor: grabbing;
+  }
+}
+
+:root[data-color-theme='porcelain'] .text-ink {
+  color: #202226;
+}
+
+:root[data-color-theme='porcelain'] .text-ink-muted {
+  color: #575c66;
+}
+
+:root[data-color-theme='porcelain'] .text-ink-dim {
+  color: #747983;
+}
+
+:root[data-color-theme='porcelain'] .border-line {
+  border-color: #dfdcd5;
+}
+
+:root[data-color-theme='porcelain'] .border-line-strong {
+  border-color: #c9c5bc;
+}
+
+:root[data-color-theme='porcelain'] .checkpoint-card {
+  background-color: #ffffff;
+  box-shadow: 0 12px 30px -16px rgba(55, 48, 38, 0.28), inset 0 1px 0 #ffffff;
+}
+
+:root[data-color-theme='porcelain'] .checkpoint-card .text-ink {
+  color: #202226;
+}
+
+:root[data-color-theme='porcelain'] .checkpoint-card .text-ink-muted {
+  color: #575c66;
+}
+
+:root[data-color-theme='porcelain'] .checkpoint-card .text-ink-dim {
+  color: #747983;
+}
+
+:root[data-color-theme='porcelain'] .react-flow__handle {
+  background: #ffffff;
+  border-color: #8b8f98;
+}
+
+:root[data-color-theme='porcelain'] .react-flow__node:hover .react-flow__handle,
+:root[data-color-theme='porcelain'] .react-flow__handle:hover,
+:root[data-color-theme='porcelain'] .react-flow__handle.connectingfrom,
+:root[data-color-theme='porcelain'] .react-flow__handle.connectingto {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+:root[data-color-theme='porcelain'] .text-emerald-200,
+:root[data-color-theme='porcelain'] .text-emerald-300 {
+  color: #047857;
+}
+
+:root[data-color-theme='porcelain'] .text-amber-200,
+:root[data-color-theme='porcelain'] .text-amber-300 {
+  color: #b45309;
+}
+
+:root[data-color-theme='porcelain'] .text-blue-100 {
+  color: #1d4ed8;
+}
+
+:root[data-color-theme='porcelain'] .text-rose-200,
+:root[data-color-theme='porcelain'] .text-rose-300 {
+  color: #be123c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkpoint-card,
+  .animate-insertion-pulse,
+  .animate-edge-flow,
+  .animate-edge-calm,
+  .animate-sheet-up,
+  .animate-flash-value {
+    animation: none !important;
+  }
+
+  .react-flow__node,
+  .checkpoint-card,
+  .edge-particle,
+  body,
+  .react-flow {
+    transition: none !important;
   }
 }
 

@@ -17,6 +17,7 @@ import {
 } from '@xyflow/react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { CanvasPosition, Trip } from '../../types'
 import type {
   CheckpointNodeType,
@@ -28,8 +29,10 @@ import {
   NODE_HEIGHT,
   NODE_WIDTH,
   SNAP_GRID,
+  findDropInsertion,
   resolveAlternativePositions,
   resolveDetachedPositions,
+  resolveMobileRoutePositions,
   resolveRoutePositions,
   snapPosition,
 } from '../../lib/canvasLayout'
@@ -54,9 +57,9 @@ const nodeTypes = { checkpoint: CheckpointNode } as unknown as NodeTypes
 const edgeTypes = { transition: TransitionEdge } as unknown as EdgeTypes
 
 const ALT_COLOR = '#F59E0B'
-const ACCENT_COLOR = '#3B82F6'
+const ACCENT_COLOR = 'rgb(var(--color-accent))'
 const LIVE_COLOR = '#10B981'
-const MUTED_EDGE_COLOR = 'rgba(255,255,255,0.32)'
+const MUTED_EDGE_COLOR = 'var(--edge-color)'
 
 type CanvasPadding = NonNullable<FitViewOptions['padding']>
 
@@ -86,12 +89,16 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const routes = trip.routes
   const detachedRoutes = useMemo(() => trip.detachedRoutes || [], [trip.detachedRoutes])
   const direction = trip.calcDirection || 'forward'
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const [livePositions, setLivePositions] = useState<Record<string, CanvasPosition>>({})
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [mobileDragId, setMobileDragId] = useState<string | null>(null)
   const [showMinimap, setShowMinimap] = useState(false)
 
   const updateTripLayout = useTripStore((state) => state.updateTripLayout)
   const updateAlternativeLayout = useTripStore((state) => state.updateAlternativeLayout)
   const connectRoutes = useTripStore((state) => state.connectRoutes)
+  const insertRouteOnEdge = useTripStore((state) => state.insertRouteOnEdge)
   const updateRoute = useTripStore((state) => state.updateRoute)
   const toggleRouteLock = useTripStore((state) => state.toggleRouteLock)
   const updateAlternativeRoute = useTripStore((state) => state.updateAlternativeRoute)
@@ -107,14 +114,23 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
 
   useEffect(() => {
     setLivePositions({})
+    setMobileDragId(null)
   }, [trip.id])
+
+  const handleMobileDragReady = useCallback((routeId: string, ready: boolean) => {
+    setMobileDragId(ready ? routeId : null)
+  }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void fitView({ padding: fitPadding, maxZoom: 1, duration: 320 })
+      if (isMobile) {
+        void setCenter(180, 220, { zoom: 1, duration: 320 })
+      } else {
+        void fitView({ padding: fitPadding, maxZoom: 1, duration: 320 })
+      }
     }, 80)
     return () => window.clearTimeout(timer)
-  }, [fitView, fitPadding, trip.id])
+  }, [fitView, fitPadding, trip.id, isMobile, setCenter])
 
   const onToggleLock = useCallback((routeId: string) => {
     toggleRouteLock(trip.id, routeId)
@@ -140,17 +156,38 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const resolvedAlternatives = useMemo(() => resolveAlternatives(trip), [trip])
 
   const positions = useMemo(
-    () => resolveRoutePositions(routes, trip.layout, livePositions),
-    [routes, trip.layout, livePositions]
+    () => isMobile
+      ? { ...resolveMobileRoutePositions(routes), ...livePositions }
+      : resolveRoutePositions(routes, trip.layout, livePositions),
+    [routes, trip.layout, livePositions, isMobile]
   )
 
+  const mainEdgeDescriptors = useMemo(
+    () => routes.slice(0, -1).map((route, index) => ({
+      id: getEdgeId(route.id, routes[index + 1].id),
+      source: route.id,
+      target: routes[index + 1].id,
+    })),
+    [routes]
+  )
+
+  const alternativeRoutesCount = resolvedAlternatives.reduce((count, resolved) => count + resolved.routes.length, 0)
   const detachedPositions = useMemo(
-    () => resolveDetachedPositions(detachedRoutes, trip.layout, livePositions, routes, positions),
-    [detachedRoutes, trip.layout, livePositions, routes, positions]
+    () => isMobile
+      ? { ...resolveMobileRoutePositions(detachedRoutes, routes.length + alternativeRoutesCount), ...livePositions }
+      : resolveDetachedPositions(detachedRoutes, trip.layout, livePositions, routes, positions),
+    [detachedRoutes, trip.layout, livePositions, routes, positions, isMobile, alternativeRoutesCount]
   )
 
-  const alternativePositions = useMemo(
-    () => resolvedAlternatives.map((resolved, altIndex) => {
+  const alternativePositions = useMemo(() => {
+    return resolvedAlternatives.map((resolved, altIndex) => {
+      if (isMobile) {
+        const previousRoutesCount = resolvedAlternatives
+          .slice(0, altIndex)
+          .reduce((count, alternative) => count + alternative.routes.length, 0)
+        const startIndex = routes.length + previousRoutesCount
+        return { ...resolveMobileRoutePositions(resolved.routes, startIndex), ...livePositions }
+      }
       const forkPosition = positions[resolved.forkRoute.id]
         || positions[routes[0]?.id]
         || { x: 96, y: 300 }
@@ -161,9 +198,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         forkPosition,
         altIndex
       )
-    }),
-    [resolvedAlternatives, positions, livePositions, routes]
-  )
+    })
+  }, [resolvedAlternatives, positions, livePositions, routes, isMobile])
 
   const nodes = useMemo<CheckpointNodeType[]>(() => {
     const mainNodes: CheckpointNodeType[] = routes.map((route, index) => {
@@ -175,7 +211,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         type: 'checkpoint',
         position: positions[route.id],
         selected: isSelected,
-        draggable: true,
+        draggable: !isMobile || mobileDragId === route.id,
+        dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
         connectable: true,
         zIndex: isSelected ? 10 : 1,
         data: {
@@ -187,6 +224,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           feasibilityMessage: feasibilityConflict?.message ?? null,
           isActive,
           direction,
+          isMobile,
+          onMobileDragReady: handleMobileDragReady,
           timingInsight: insights[index] ?? null,
           onToggleLock,
           onRename,
@@ -209,7 +248,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           type: 'checkpoint',
           position: altLayout[route.id] || { x: 96, y: 600 },
           selected: isSelected,
-          draggable: true,
+          draggable: !isMobile || mobileDragId === route.id,
+          dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
           connectable: true,
           zIndex: isSelected ? 10 : 1,
           data: {
@@ -221,6 +261,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             feasibilityMessage: feasibilityConflict?.message ?? null,
             isActive: false,
             direction,
+            isMobile,
+            onMobileDragReady: handleMobileDragReady,
             timingInsight: altInsights[chainIndex] ?? null,
             alternativeId: resolved.alternative.id,
             alternativeName: resolved.alternative.name,
@@ -247,7 +289,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         type: 'checkpoint',
         position: detachedPositions[route.id] || { x: 96, y: 720 },
         selected: isSelected,
-        draggable: true,
+        draggable: !isMobile || mobileDragId === route.id,
+        dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
         connectable: true,
         zIndex: isSelected ? 10 : 1,
         data: {
@@ -259,6 +302,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           feasibilityMessage: null,
           isActive: false,
           direction,
+          isMobile,
+          onMobileDragReady: handleMobileDragReady,
           timingInsight: null,
           isDetached: true,
           onToggleLock,
@@ -282,6 +327,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     insights,
     direction,
     now,
+    isMobile,
+    mobileDragId,
+    handleMobileDragReady,
     onToggleLock,
     onRename,
     trip.id,
@@ -317,8 +365,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           fromRoute: route,
           toRoute,
           legRoute: route,
-          isActive: isSelected || isLive,
+          isActive: isSelected || isLive || dropTargetId === id,
           isLive,
+          isInsertionTarget: dropTargetId === id,
           currency: trip.currency || '₽',
           onSelect: handleEdgeSelect,
         },
@@ -408,7 +457,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     })
 
     return [...mainEdges, ...altEdges]
-  }, [routes, resolvedAlternatives, selection, liveStatus, trip.currency, handleEdgeSelect])
+  }, [routes, resolvedAlternatives, selection, liveStatus, trip.currency, handleEdgeSelect, dropTargetId])
 
   const nodesRef = useRef(nodes)
   nodesRef.current = nodes
@@ -440,13 +489,44 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     })
   }, [])
 
+  const getDropInsertion = useCallback((node: CheckpointNodeType) => {
+    const isAlternative = trip.alternatives?.some((alternative) =>
+      alternative.routes.some((route) => route.id === node.id)
+    )
+    if (isAlternative) return null
+    const nodeWidth = node.measured?.width || NODE_WIDTH
+    return findDropInsertion(
+      node.id,
+      { x: node.position.x + nodeWidth / 2, y: node.position.y + NODE_HEIGHT / 2 },
+      mainEdgeDescriptors,
+      positions,
+      64,
+      isMobile,
+      nodeWidth
+    )
+  }, [trip.alternatives, mainEdgeDescriptors, positions, isMobile])
+
+  const handleNodeDrag: OnNodeDrag<CheckpointNodeType> = useCallback((_event, node) => {
+    setDropTargetId(getDropInsertion(node)?.edgeId ?? null)
+  }, [getDropInsertion])
+
   const handleNodeDragStop: OnNodeDrag<CheckpointNodeType> = useCallback((_event, node) => {
-    const snapped = snapPosition(node.position)
+    const insertion = getDropInsertion(node)
+    const snapped = isMobile ? (trip.layout?.[node.id] || snapPosition(node.position)) : snapPosition(node.position)
+    setMobileDragId(null)
+    setDropTargetId(null)
     setLivePositions((previous) => {
       const next = { ...previous }
       delete next[node.id]
       return next
     })
+    if (insertion) {
+      insertRouteOnEdge(trip.id, node.id, insertion.sourceId, insertion.targetId, snapped)
+      onSelectionChange({ kind: 'route', id: node.id })
+      showToast('Точка встроена в маршрут · время пересчитано')
+      return
+    }
+    if (isMobile) return
     const ownerAlternative = trip.alternatives?.find((alternative) =>
       alternative.routes.some((route) => route.id === node.id)
     )
@@ -455,7 +535,18 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     } else {
       updateTripLayout(trip.id, node.id, snapped)
     }
-  }, [trip.id, trip.alternatives, updateAlternativeLayout, updateTripLayout])
+  }, [
+    trip.id,
+    trip.alternatives,
+    trip.layout,
+    isMobile,
+    getDropInsertion,
+    insertRouteOnEdge,
+    onSelectionChange,
+    showToast,
+    updateAlternativeLayout,
+    updateTripLayout,
+  ])
 
   const handleNodeClick: NodeMouseHandler<CheckpointNodeType> = useCallback((_event, node) => {
     onSelectionChange({ kind: 'route', id: node.id })
@@ -591,6 +682,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
+        onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
@@ -618,7 +710,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           variant={BackgroundVariant.Dots}
           gap={24}
           size={1.6}
-          color="rgba(255, 255, 255, 0.11)"
+          color="var(--dot-color)"
+          bgColor="rgb(var(--color-canvas))"
         />
       </ReactFlow>
       <CanvasHud

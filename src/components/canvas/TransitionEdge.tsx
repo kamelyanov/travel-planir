@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react'
-import { Lock } from 'lucide-react'
+import { useReducedMotion } from 'framer-motion'
+import { Lock, Plus } from 'lucide-react'
 import { TRANSPORT_TYPES } from '../../constants/themes'
 import type { TransitionEdgeType } from '../../types/canvas'
 import {
@@ -22,6 +23,7 @@ function TransitionEdgeComponent({
   selected,
   data,
 }: EdgeProps<TransitionEdgeType>) {
+  const reduceMotion = useReducedMotion()
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -33,23 +35,25 @@ function TransitionEdgeComponent({
   })
 
   if (!data) return null
-  const { fromRoute, toRoute, legRoute, isLive, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole } = data
+  const { fromRoute, toRoute, legRoute, isLive, isInsertionTarget, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole } = data
   const leg = legRoute || fromRoute
   const transport = TRANSPORT_TYPES[leg.transportType || 'walking'] || TRANSPORT_TYPES.walking
   const duration = getTravelDurationMinutes(leg)
   const headway = getHeadwayMinutes(leg)
   const wait = getWaitMinutes(leg)
   const isFixed = leg.fixedField?.includes('travelDuration') || false
-  const isHighlighted = selected || isLive
+  const isHighlighted = selected || isLive || isInsertionTarget
 
-  const strokeColor = selected
-    ? '#3B82F6'
+  const strokeColor = selected || isInsertionTarget
+    ? 'rgb(var(--color-accent))'
     : isLive
       ? '#10B981'
       : isAlternative
         ? 'rgba(245,158,11,0.75)'
-        : 'rgba(255,255,255,0.22)'
-  const chipClass = selected
+        : 'var(--edge-color)'
+  const chipClass = isInsertionTarget
+    ? 'border-accent bg-accent text-white shadow-accent-glow scale-105 animate-insertion-pulse'
+    : selected
     ? 'border-accent/70 bg-accent-soft text-blue-100'
     : isLive
       ? 'border-positive/50 bg-positive-soft text-emerald-200'
@@ -76,8 +80,8 @@ function TransitionEdgeComponent({
         <path
           d={edgePath}
           fill="none"
-          stroke={selected ? 'rgba(59,130,246,0.18)' : 'rgba(16,185,129,0.16)'}
-          strokeWidth={10}
+          stroke={selected || isInsertionTarget ? 'rgba(var(--color-accent),0.22)' : 'rgba(16,185,129,0.16)'}
+          strokeWidth={isInsertionTarget ? 16 : 10}
           strokeLinecap="round"
           style={{ pointerEvents: 'none' }}
         />
@@ -86,13 +90,23 @@ function TransitionEdgeComponent({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        className={isHighlighted ? 'animate-edge-flow' : undefined}
+        className={isHighlighted ? 'animate-edge-flow' : !isAlternative ? 'animate-edge-calm' : undefined}
         style={{
           stroke: strokeColor,
-          strokeWidth: selected ? 2.4 : isHighlighted ? 2.1 : 1.6,
-          strokeDasharray: isHighlighted ? '7 7' : isAlternative ? '3 5' : undefined,
+          strokeWidth: isInsertionTarget ? 3 : selected ? 2.4 : isHighlighted ? 2.1 : 2,
+          strokeDasharray: isHighlighted ? '7 7' : isAlternative ? '3 5' : '4 8',
         }}
       />
+      {isHighlighted && !reduceMotion && [0, -1.35].map((begin) => (
+        <circle key={begin} r={isInsertionTarget ? 4 : 3} fill={strokeColor} className="edge-particle" pointerEvents="none">
+          <animateMotion
+            path={edgePath}
+            dur={`${isInsertionTarget ? 1.35 : 2.7}s`}
+            begin={`${begin}s`}
+            repeatCount="indefinite"
+          />
+        </circle>
+      ))}
       <EdgeLabelRenderer>
         <div
           style={{
@@ -112,19 +126,28 @@ function TransitionEdgeComponent({
             title={`${tooltip} · нажмите, чтобы изменить переезд`}
             aria-label={`${isAlternative ? `Альтернатива: ${alternativeName || 'вариант'}, переезд` : 'Переезд'}: ${transport.name}, ${formatDuration(duration)}. Открыть параметры`}
           >
-            <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
-            <span className="tnum">{formatDuration(duration)}</span>
-            {wait > 0 && (
-              <span className="tnum text-amber-300">· ждать {wait} мин</span>
-            )}
-            {wait === 0 && headway > 0 && (
-              <span className="tnum text-ink-dim">· {headway} мин</span>
-            )}
-            {isFixed && <Lock size={10} className="opacity-70" />}
-            {isAlternative && (
-              <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200">
-                альт
-              </span>
+            {isInsertionTarget ? (
+              <>
+                <Plus size={13} strokeWidth={2.5} />
+                <span>Отпустите, чтобы вставить</span>
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
+                <span className="tnum">{formatDuration(duration)}</span>
+                {wait > 0 && (
+                  <span className="tnum text-amber-300">· ждать {wait} мин</span>
+                )}
+                {wait === 0 && headway > 0 && (
+                  <span className="tnum text-ink-dim">· {headway} мин</span>
+                )}
+                {isFixed && <Lock size={10} className="opacity-70" />}
+                {isAlternative && (
+                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200">
+                    альт
+                  </span>
+                )}
+              </>
             )}
           </button>
         </div>

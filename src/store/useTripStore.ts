@@ -28,7 +28,7 @@ import {
   mergeEntryLeg,
   syncTripAlternatives,
 } from '../lib/alternatives'
-import { detachRouteFromChain, insertDetachedRoute } from '../lib/routeLinks'
+import { detachRouteFromChain, insertDetachedRoute, normalizeMainPointTypes } from '../lib/routeLinks'
 import { resolveDetachedPositions, resolveRoutePositions } from '../lib/canvasLayout'
 import { POINT_TYPES } from '../constants/themes'
 import type {
@@ -170,6 +170,13 @@ export interface TripStore {
   deleteRoute: (tripId: string, routeId: string) => void
   detachRoute: (tripId: string, routeId: string) => Route | null
   connectRoutes: (tripId: string, sourceId: string, targetId: string) => void
+  insertRouteOnEdge: (
+    tripId: string,
+    routeId: string,
+    sourceId: string,
+    targetId: string,
+    position: CanvasPosition
+  ) => void
   toggleRouteLock: (tripId: string, routeId: string) => void
   pinRouteField: (tripId: string, routeId: string, field: FixedField) => void
   setPointType: (tripId: string, routeId: string, pointType: PointType) => void
@@ -847,6 +854,33 @@ export const useTripStore = create<TripStore>((set, get) => ({
     const updatedTrips = updateActiveTrip(trips, tripId, (t) => syncTripAlternatives({
       ...t,
       routes: recalculateRoutes(reordered, t.calcDirection || 'forward'),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  insertRouteOnEdge: (tripId, routeId, sourceId, targetId, position) => {
+    const { trips, activeTripId } = get()
+    const trip = trips.find((item) => item.id === tripId)
+    if (!trip || routeId === sourceId || routeId === targetId) return
+    const movingRoute = trip.routes.find((route) => route.id === routeId)
+      || trip.detachedRoutes?.find((route) => route.id === routeId)
+    if (!movingRoute) return
+
+    const remainingRoutes = trip.routes.filter((route) => route.id !== routeId)
+    const sourceIndex = remainingRoutes.findIndex((route) => route.id === sourceId)
+    const targetIndex = remainingRoutes.findIndex((route) => route.id === targetId)
+    if (sourceIndex < 0 || targetIndex !== sourceIndex + 1) return
+
+    const nextRoutes = normalizeMainPointTypes([
+      ...remainingRoutes.slice(0, targetIndex),
+      movingRoute,
+      ...remainingRoutes.slice(targetIndex),
+    ])
+    const updatedTrips = updateActiveTrip(trips, tripId, (current) => syncTripAlternatives({
+      ...current,
+      routes: recalculateRoutes(nextRoutes, current.calcDirection || 'forward'),
+      detachedRoutes: (current.detachedRoutes || []).filter((route) => route.id !== routeId),
+      layout: { ...(current.layout || {}), [routeId]: position },
     }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },

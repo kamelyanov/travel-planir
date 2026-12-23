@@ -3,7 +3,7 @@ import type { CanvasPosition, Route } from '../types'
 export const NODE_WIDTH = 328
 export const NODE_HEIGHT = 212
 export const SNAP_GRID: [number, number] = [24, 24]
-export const COLUMN_GAP = 424
+export const COLUMN_GAP = 368
 
 /** Deterministic zig-zag layout: readable left-to-right flow with room for Bezier curves. */
 export function getDefaultPosition(index: number): CanvasPosition {
@@ -100,4 +100,89 @@ export function snapPosition(position: CanvasPosition, grid: [number, number] = 
     x: Math.round(position.x / grid[0]) * grid[0],
     y: Math.round(position.y / grid[1]) * grid[1],
   }
+}
+
+export const MOBILE_VERTICAL_GAP = 64
+
+export function resolveMobileRoutePositions(
+  routes: Route[],
+  startIndex = 0
+): Record<string, CanvasPosition> {
+  return Object.fromEntries(routes.map((route, index) => [
+    route.id,
+    { x: 16, y: 96 + (startIndex + index) * (NODE_HEIGHT + MOBILE_VERTICAL_GAP) },
+  ]))
+}
+
+export interface InsertionEdge {
+  id: string
+  source: string
+  target: string
+}
+
+export interface DropInsertion {
+  edgeId: string
+  sourceId: string
+  targetId: string
+}
+
+function getControlOffset(distance: number): number {
+  return distance >= 0 ? distance * 0.5 : 0.34 * 25 * Math.sqrt(-distance)
+}
+
+function distanceToMainEdge(
+  center: CanvasPosition,
+  source: CanvasPosition,
+  target: CanvasPosition,
+  vertical: boolean,
+  nodeWidth: number
+): number {
+  const sourceX = vertical ? source.x + nodeWidth / 2 : source.x + nodeWidth
+  const sourceY = vertical ? source.y + NODE_HEIGHT : source.y + NODE_HEIGHT / 2
+  const targetX = vertical ? target.x + nodeWidth / 2 : target.x
+  const targetY = vertical ? target.y : target.y + NODE_HEIGHT / 2
+  const controlOffset = getControlOffset(vertical ? targetY - sourceY : targetX - sourceX)
+  const sourceControlX = vertical ? sourceX : sourceX + controlOffset
+  const sourceControlY = vertical ? sourceY + controlOffset : sourceY
+  const targetControlX = vertical ? targetX : targetX - controlOffset
+  const targetControlY = vertical ? targetY - controlOffset : targetY
+  let minimum = Number.POSITIVE_INFINITY
+
+  for (let step = 1; step < 40; step += 1) {
+    const t = step / 40
+    const inverse = 1 - t
+    const x = inverse ** 3 * sourceX
+      + 3 * inverse ** 2 * t * sourceControlX
+      + 3 * inverse * t ** 2 * targetControlX
+      + t ** 3 * targetX
+    const y = inverse ** 3 * sourceY
+      + 3 * inverse ** 2 * t * sourceControlY
+      + 3 * inverse * t ** 2 * targetControlY
+      + t ** 3 * targetY
+    minimum = Math.min(minimum, Math.hypot(center.x - x, center.y - y))
+  }
+  return minimum
+}
+
+export function findDropInsertion(
+  draggedId: string,
+  center: CanvasPosition,
+  edges: InsertionEdge[],
+  positions: Record<string, CanvasPosition>,
+  maxDistance = 64,
+  vertical = false,
+  nodeWidth = NODE_WIDTH
+): DropInsertion | null {
+  let closest: (DropInsertion & { distance: number }) | null = null
+  edges.forEach((edge) => {
+    if (edge.source === draggedId || edge.target === draggedId) return
+    const source = positions[edge.source]
+    const target = positions[edge.target]
+    if (!source || !target) return
+    const distance = distanceToMainEdge(center, source, target, vertical, nodeWidth)
+    if (distance <= maxDistance && (!closest || distance < closest.distance)) {
+      closest = { edgeId: edge.id, sourceId: edge.source, targetId: edge.target, distance }
+    }
+  })
+  return closest
 }

@@ -181,6 +181,33 @@ describe('useTripStore trip management actions', () => {
     expect(store().getActiveTrip().detachedRoutes.map((route) => route.id)).toEqual([station.id])
   })
 
+  it('inserts main and detached cards onto an edge and recalculates the schedule', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [start, station, finish] = trip.routes
+    const store = useTripStore.getState
+    const initialFinishTime = finish.dates.startTime
+
+    store().insertRouteOnEdge(trip.id, finish.id, start.id, station.id, { x: 480, y: 240 })
+    let current = store().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, finish.id, station.id])
+    expect(current.routes.map((route) => route.pointType)).toEqual(['start', 'normal', 'finish'])
+    expect(current.layout[finish.id]).toEqual({ x: 480, y: 240 })
+    expect(current.routes[2].dates.startTime).not.toBe(initialFinishTime)
+
+    store().detachRoute(trip.id, finish.id)
+    expect(store().getActiveTrip().detachedRoutes.map((route) => route.id)).toEqual([finish.id])
+    store().insertRouteOnEdge(trip.id, finish.id, start.id, station.id, { x: 504, y: 264 })
+    current = store().getActiveTrip()
+    expect(current.routes.map((route) => route.id)).toEqual([start.id, finish.id, station.id])
+    expect(current.detachedRoutes).toEqual([])
+    expect(current.layout[finish.id]).toEqual({ x: 504, y: 264 })
+    expect(current.routes[1].dates.startTime).not.toBe('')
+
+    const beforeNoop = current.routes.map((route) => route.id)
+    store().insertRouteOnEdge(trip.id, finish.id, start.id, finish.id, { x: 0, y: 0 })
+    expect(store().getActiveTrip().routes.map((route) => route.id)).toEqual(beforeNoop)
+  })
+
   it('creates an alternative, recalculates it and reports timing/cost deltas', () => {
     const trip = useTripStore.getState().createTripFromTemplate('depart-at')
     const [, station, finish] = trip.routes

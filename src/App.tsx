@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import { useTripStore } from './store/useTripStore'
 import { useNow } from './hooks/useNow'
+import { useColorTheme } from './hooks/useColorTheme'
 import { getTimeConflicts } from './utils/timeUtils'
 import { isChecklistRelevant } from './lib/routeStatus'
 import { getEdgeDescriptor } from './lib/alternatives'
@@ -26,6 +27,7 @@ function App() {
   const [checklistOpen, setChecklistOpen] = useState(false)
   const [tripKey, setTripKey] = useState<string | null>(null)
   const now = useNow()
+  const { themeId, setThemeId } = useColorTheme()
 
   const activeTrip = trips.find((trip) => trip.id === activeTripId) || null
 
@@ -84,7 +86,7 @@ function App() {
   const showSummary = Boolean(activeTrip && !validSelection && !showChecklist && summaryOpen)
 
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-canvas text-ink">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-canvas text-ink transition-colors duration-300" style={{ backgroundColor: 'rgb(var(--color-canvas))' }}>
       <ModalDialog />
       <Toast />
 
@@ -110,6 +112,8 @@ function App() {
             checklistRelevant={checklistRelevant}
             checklistDone={checklistDone}
             checklistTotal={checklistTotal}
+            themeId={themeId}
+            onThemeChange={setThemeId}
             onToggleSummary={handleToggleSummary}
             onToggleChecklist={handleToggleChecklist}
           />
@@ -146,6 +150,8 @@ function App() {
             checklistRelevant={false}
             checklistDone={0}
             checklistTotal={0}
+            themeId={themeId}
+            onThemeChange={setThemeId}
             onToggleSummary={handleToggleSummary}
             onToggleChecklist={handleToggleChecklist}
           />
