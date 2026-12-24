@@ -177,6 +177,7 @@ export interface TripStore {
   shiftTrip: (tripId: string, offsetMinutes: number) => void
   addRoute: (tripId: string, routeData?: RouteDraft, refRouteId?: string | null, position?: RouteUpdatePosition) => Route | null
   updateRoute: (tripId: string, routeId: string, updates: RouteUpdates) => void
+  updateRouteStays: (tripId: string, stays: Array<{ routeId: string; stayDuration: number }>) => void
   deleteRoute: (tripId: string, routeId: string) => void
   deleteRoutes: (tripId: string, routeIds: string[]) => void
   duplicateRoute: (tripId: string, routeId: string) => Route | null
@@ -735,6 +736,22 @@ export const useTripStore = create<TripStore>((set, get) => ({
       }
     })
 
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  updateRouteStays: (tripId, stays) => {
+    const { trips, activeTripId } = get()
+    const stayMap = new Map(stays.map((stay) => [stay.routeId, Math.max(0, Math.round(stay.stayDuration))]))
+    if (stayMap.size === 0) return
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => {
+      const routes = trip.routes.map((route) =>
+        stayMap.has(route.id) ? { ...route, stayDuration: stayMap.get(route.id)! } : route
+      )
+      return syncTripAlternatives({
+        ...trip,
+        routes: recalculateRoutes(routes, trip.calcDirection || 'forward'),
+      })
+    })
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },
 

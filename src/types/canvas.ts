@@ -25,6 +25,8 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   onRename: (routeId: string, name: string) => void
   onDelete?: (routeId: string) => void
   onInsertAfter?: (routeId: string) => void
+  onOpenEditor?: (routeId: string) => void
+  onTrimSelf?: (routeId: string) => void
 }
 
 export type CheckpointNodeType = Node<CheckpointNodeData, 'checkpoint'>

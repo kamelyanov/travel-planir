@@ -15,7 +15,7 @@ import {
   type OnNodesChange,
   type OnReconnect,
 } from '@xyflow/react'
-import { Copy, Lock, Moon, Navigation, Plus, Repeat, Settings2, Trash2, Unlink, Unlock } from 'lucide-react'
+import { Copy, Lock, Moon, Navigation, Plus, Repeat, Settings2, Trash2, TriangleAlert, Unlink, Unlock } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
@@ -49,7 +49,9 @@ import { DOCK_DRAG_MIME, useRouteInsertion, type DockRouteKind } from '../../hoo
 import { ContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { buildMapsDirectionsUrl } from '../../lib/navLinks'
 import { parseIcsEvents } from '../../lib/textImport'
+import { scrollToCheckpoint } from '../../lib/scrollTo'
 import {
+  formatDuration,
   getLiveStatus,
   getRouteFeasibility,
   getRouteTimingInsights,
@@ -120,6 +122,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const deleteAlternativeRoute = useTripStore((state) => state.deleteAlternativeRoute)
   const duplicateRoute = useTripStore((state) => state.duplicateRoute)
   const detachRoute = useTripStore((state) => state.detachRoute)
+  
+  const undo = useTripStore((state) => state.undo)
   const undoLastDelete = useTripStore((state) => state.undoLastDelete)
   const showToast = useModalStore((state) => state.showToast)
   const showConfirm = useModalStore((state) => state.showConfirm)
@@ -169,6 +173,17 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     [routes, direction, now]
   )
   const insights = useMemo(() => getRouteTimingInsights(routes), [routes])
+  const deficitInfo = useMemo(() => {
+    const index = insights.findIndex((insight) => insight?.hasConflict && insight.slackMinutes < 0)
+    if (index < 0) return null
+    const minutes = Math.abs(insights[index]?.slackMinutes ?? 0)
+    if (minutes === 0) return null
+    return {
+      routeId: routes[index]?.id || null,
+      minutes,
+      routeName: routes[index]?.destination?.name || `Точка ${index + 1}`,
+    }
+  }, [insights, routes])
   const conflictIds = useMemo(
     () => new Set(getTimeConflicts(routes).map((index) => routes[index]?.id).filter(Boolean) as string[]),
     [routes]
@@ -251,6 +266,25 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     showConfirm,
   ])
 
+  const openEditor = useCallback((routeId: string) => {
+    onSelectionChange({ kind: 'route', id: routeId })
+  }, [onSelectionChange])
+
+  const handleTrimSelf = useCallback((routeId: string) => {
+    const index = routes.findIndex((route) => route.id === routeId)
+    const insight = insights[index]
+    if (index < 0 || !insight?.hasConflict) return
+    const route = routes[index]
+    const maxStay = insight.maxStayMinutes
+    const current = Math.max(0, route.stayDuration || 0)
+    if (maxStay >= current) {
+      showToast('Здесь уже максимум — нужно время у других точек, нажмите «распределить»')
+      return
+    }
+    updateRoute(trip.id, routeId, { stayDuration: Math.max(0, maxStay) })
+    showToast(`Пребывание урезано до ${formatDuration(Math.max(0, maxStay))} — время сходится`, { label: 'Отменить', onClick: undo }, 6000)
+  }, [routes, insights, trip.id, updateRoute, showToast, undo])
+
   const mainEdgeDescriptors = useMemo(
     () => routes.slice(0, -1).map((route, index) => ({
       id: getEdgeId(route.id, routes[index + 1].id),
@@ -323,6 +357,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             const created = insertion.addAfter(routeId)
             if (created) onSelectionChange({ kind: 'route', id: created.id })
           },
+          onOpenEditor: openEditor,
+          onTrimSelf: handleTrimSelf,
         },
       }
     })
@@ -372,6 +408,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
               })
             },
             onDelete: handleDeleteRoute,
+            onOpenEditor: openEditor,
+            onTrimSelf: handleTrimSelf,
           },
         })
       })
@@ -404,6 +442,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           onToggleLock,
           onRename,
           onDelete: handleDeleteRoute,
+          onOpenEditor: openEditor,
+          onTrimSelf: handleTrimSelf,
         },
       }
     })
@@ -430,6 +470,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     onRename,
     handleDeleteRoute,
     insertion,
+    openEditor,
+    handleTrimSelf,
     onSelectionChange,
     trip.id,
     toggleAlternativeRouteLock,
@@ -1011,8 +1053,20 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         showMinimap={showMinimap}
         onToggleMinimap={() => setShowMinimap((value) => !value)}
       />
+      {deficitInfo && (
+        <button
+          type="button"
+          onClick={() => deficitInfo.routeId && scrollToCheckpoint(deficitInfo.routeId)}
+          className="pointer-events-auto absolute left-1/2 top-[68px] z-20 -translate-x-1/2 print-hidden inline-flex items-center gap-2 rounded-full bg-danger px-4 py-2 text-[12px] font-semibold text-white shadow-node hover:bg-rose-600 transition-colors animate-context-menu-in"
+          title={`Проблемная точка: ${deficitInfo.routeName}`}
+        >
+          <TriangleAlert size={13} className="flex-shrink-0" />
+          Не хватает {formatDuration(deficitInfo.minutes)} до дедлайна
+          {deficitInfo.routeId && <span className="font-normal text-white/85">· показать точку</span>}
+        </button>
+      )}
       {multiIds.length > 0 && (
-        <div className="pointer-events-auto absolute left-1/2 top-[84px] z-30 -translate-x-1/2 print-hidden">
+        <div className="pointer-events-auto absolute left-1/2 top-[118px] z-30 -translate-x-1/2 print-hidden">
           <div className="hud-pill flex items-center gap-1 p-1">
             <span className="px-2 text-[11px] font-medium text-ink-muted tnum">Выбрано: {multiIds.length}</span>
             <span className="w-px h-5 bg-line mx-0.5" aria-hidden="true" />

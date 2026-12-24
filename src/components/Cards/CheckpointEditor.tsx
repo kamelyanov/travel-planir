@@ -16,6 +16,7 @@ import { DateTimeField } from '../ui/DateTimeField'
 import { DurationStepper } from '../ui/DurationStepper'
 import { Collapsible } from '../ui/Collapsible'
 import { ColorPicker } from './ColorPicker'
+import { TimeDistributor } from './TimeDistributor'
 import type { FeasibilityConflictInfo } from '../../lib/routeStatus'
 
 interface CheckpointEditorProps {
@@ -332,6 +333,22 @@ export function CheckpointEditor({
             >
               Поставить максимум · {formatDuration(timingInsight.maxStayMinutes)}
             </button>
+          )}
+          {timingInsight.hasConflict && Math.abs(remainingMinutes) > 0 && (
+            <TimeDistributor
+              tripId={tripId}
+              routes={routes}
+              mode="deficit"
+              targetMinutes={Math.abs(remainingMinutes)}
+            />
+          )}
+          {!timingInsight.hasConflict && timingInsight.maxStayMinutes > stayDuration && remainingMinutes > 0 && (
+            <TimeDistributor
+              tripId={tripId}
+              routes={routes}
+              mode="surplus"
+              targetMinutes={remainingMinutes}
+            />
           )}
         </div>
       )}

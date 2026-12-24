@@ -36,6 +36,7 @@ import { weatherEmoji } from '../../lib/weather'
 import { useTripWeather } from '../../hooks/useTripWeather'
 import { useModalStore } from '../../store/useModalStore'
 import { ReadinessRing } from './ReadinessRing'
+import { TimeDistributor } from '../Cards/TimeDistributor'
 import {
   formatDuration,
   getRouteFeasibility,
@@ -120,6 +121,11 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
   const suggestions = conflicts.length > 0 ? getConflictSuggestions(routes, timingInsights, direction) : null
   const isLate = summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 0
   const isLowBuffer = !isLate && summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 10
+  const finishRouteForBuffer = routes[routes.length - 1]
+  const desiredBufferMinutes = finishRouteForBuffer?.preEventBufferMinutes || 0
+  const freeBufferMinutes = !isLate && summary.actualArrivalBufferMinutes !== null
+    ? Math.max(0, summary.actualArrivalBufferMinutes - desiredBufferMinutes)
+    : 0
   const leaveFlash = useFlashOnChange(summary.leaveTime)
   const startFlash = useFlashOnChange(summary.startTime)
   const arriveFlash = useFlashOnChange(summary.endTime)
@@ -245,10 +251,10 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
 
         {feasibility.hasConflict && (
           <div className="rounded-inner border border-danger/40 bg-danger-soft px-3 py-2.5" role="alert">
-            <div className="flex items-start gap-2 text-xs leading-relaxed text-rose-100">
+            <div className="flex items-start gap-2 text-xs leading-relaxed text-rose-200">
               <TriangleAlert size={14} className="text-rose-300 flex-shrink-0 mt-0.5" />
               <div>
-                <strong className="font-semibold text-white">
+                <strong className="font-semibold text-rose-300">
                   Маршрут не помещается: не хватает {formatDuration(feasibility.shortfallMinutes)}.
                 </strong>{' '}
                 {feasibility.reason === 'past'
@@ -261,7 +267,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
             <button
               type="button"
               onClick={() => scrollToCheckpoint(feasibilityRouteId)}
-              className="mt-1.5 ml-6 flex items-center gap-1 text-[11px] font-semibold text-rose-200 hover:text-white transition-colors"
+              className="mt-1.5 ml-6 flex items-center gap-1 text-[11px] font-semibold text-rose-300 hover:underline underline-offset-2 transition-colors"
             >
               Показать точку
               <ArrowRight size={11} />
@@ -333,6 +339,12 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
                 </button>
               )}
             </div>
+            <TimeDistributor
+              tripId={trip.id}
+              routes={routes}
+              mode="deficit"
+              targetMinutes={suggestions.shortfallMinutes}
+            />
           </div>
         )}
 
@@ -414,6 +426,16 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
             <Clock3 size={12} />
             Заполните даты и время в точках маршрута, чтобы увидеть точный расчёт
           </div>
+        )}
+
+        {!isLate && freeBufferMinutes >= 10 && summary.hasSchedule && (
+          <TimeDistributor
+            tripId={trip.id}
+            routes={routes}
+            mode="surplus"
+            targetMinutes={freeBufferMinutes}
+            bufferMinutes={desiredBufferMinutes}
+          />
         )}
 
         {summary.stops.length > 0 && (
