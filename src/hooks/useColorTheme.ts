@@ -3,15 +3,15 @@ import { COLOR_THEMES, DEFAULT_COLOR_THEME, type ColorThemeId } from '../data/co
 
 const STORAGE_KEY = 'travel_color_theme'
 
-function getStoredTheme(): ColorThemeId {
+function getInitialTheme(): ColorThemeId {
   const stored = localStorage.getItem(STORAGE_KEY)
-  return COLOR_THEMES.some((theme) => theme.id === stored)
-    ? stored as ColorThemeId
-    : DEFAULT_COLOR_THEME.id
+  if (COLOR_THEMES.some((theme) => theme.id === stored)) return stored as ColorThemeId
+  const hour = new Date().getHours()
+  return hour >= 21 || hour < 6 ? 'midnight' : DEFAULT_COLOR_THEME.id
 }
 
 export function useColorTheme() {
-  const [themeId, setThemeId] = useState<ColorThemeId>(getStoredTheme)
+  const [themeId, setThemeId] = useState<ColorThemeId>(getInitialTheme)
 
   useEffect(() => {
     const theme = COLOR_THEMES.find((item) => item.id === themeId) || DEFAULT_COLOR_THEME

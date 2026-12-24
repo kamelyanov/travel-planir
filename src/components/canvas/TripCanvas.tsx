@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -15,10 +15,11 @@ import {
   type OnNodesChange,
   type OnReconnect,
 } from '@xyflow/react'
+import { Copy, Lock, Moon, Navigation, Plus, Repeat, Settings2, Trash2, Unlink, Unlock } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import type { CanvasPosition, Trip } from '../../types'
+import type { CanvasPosition, Route, Trip, TransportType } from '../../types'
 import type {
   CheckpointNodeType,
   Selection,
@@ -43,6 +44,11 @@ import {
 } from '../../lib/alternatives'
 import { getFeasibilityConflict } from '../../lib/routeStatus'
 import { FOCUS_CHECKPOINT_EVENT } from '../../lib/scrollTo'
+import { TRANSPORT_KEYS } from '../../constants/themes'
+import { DOCK_DRAG_MIME, useRouteInsertion, type DockRouteKind } from '../../hooks/useRouteInsertion'
+import { ContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
+import { buildMapsDirectionsUrl } from '../../lib/navLinks'
+import { parseIcsEvents } from '../../lib/textImport'
 import {
   getLiveStatus,
   getRouteFeasibility,
@@ -94,6 +100,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [mobileDragId, setMobileDragId] = useState<string | null>(null)
   const [showMinimap, setShowMinimap] = useState(false)
+  const [multiIds, setMultiIds] = useState<string[]>([])
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'route' | 'edge'; id: string } | null>(null)
 
   const updateTripLayout = useTripStore((state) => state.updateTripLayout)
   const updateAlternativeLayout = useTripStore((state) => state.updateAlternativeLayout)
@@ -107,14 +115,27 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const placeAlternativeRoute = useTripStore((state) => state.placeAlternativeRoute)
   const setAlternativeFork = useTripStore((state) => state.setAlternativeFork)
   const setAlternativeJoin = useTripStore((state) => state.setAlternativeJoin)
+  const deleteRoute = useTripStore((state) => state.deleteRoute)
+  const deleteRoutes = useTripStore((state) => state.deleteRoutes)
+  const deleteAlternativeRoute = useTripStore((state) => state.deleteAlternativeRoute)
+  const duplicateRoute = useTripStore((state) => state.duplicateRoute)
+  const detachRoute = useTripStore((state) => state.detachRoute)
+  const undoLastDelete = useTripStore((state) => state.undoLastDelete)
   const showToast = useModalStore((state) => state.showToast)
+  const showConfirm = useModalStore((state) => state.showConfirm)
 
-  const { setCenter, fitView } = useReactFlow()
+  const { setCenter, fitView, screenToFlowPosition } = useReactFlow()
   const fitPadding = useMemo(() => paddingFor(sidePanelOpen), [sidePanelOpen])
+
+  const insertion = useRouteInsertion(trip, useCallback((routeId: string) => {
+    onSelectionChange({ kind: 'route', id: routeId })
+  }, [onSelectionChange]))
 
   useEffect(() => {
     setLivePositions({})
     setMobileDragId(null)
+    setMultiIds([])
+    setContextMenu(null)
   }, [trip.id])
 
   const handleMobileDragReady = useCallback((routeId: string, ready: boolean) => {
@@ -155,12 +176,80 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const liveStatus = useMemo(() => getLiveStatus(trip, now), [trip, now])
   const resolvedAlternatives = useMemo(() => resolveAlternatives(trip), [trip])
 
+  const nextTransport = useCallback((current?: TransportType): TransportType => {
+    const index = TRANSPORT_KEYS.indexOf(current || 'walking')
+    return TRANSPORT_KEYS[(index + 1) % TRANSPORT_KEYS.length]
+  }, [])
+
+  const cycleTransport = useCallback((route: Route, alternativeId?: string) => {
+    const transportType = nextTransport(route.transportType)
+    if (alternativeId) {
+      updateAlternativeRoute(trip.id, alternativeId, route.id, { transportType })
+    } else {
+      updateRoute(trip.id, route.id, { transportType })
+    }
+    showToast(`Транспорт: ${transportType}`)
+  }, [nextTransport, trip.id, updateAlternativeRoute, updateRoute, showToast])
+
   const positions = useMemo(
     () => isMobile
       ? { ...resolveMobileRoutePositions(routes), ...livePositions }
       : resolveRoutePositions(routes, trip.layout, livePositions),
     [routes, trip.layout, livePositions, isMobile]
   )
+
+  const insertOnEdge = useCallback((sourceId: string, targetId: string) => {
+    const from = positions[sourceId]
+    const to = positions[targetId]
+    const midpoint = from && to
+      ? snapPosition({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
+      : undefined
+    const created = insertion.addBetween(sourceId, targetId, midpoint)
+    if (created) {
+      onSelectionChange({ kind: 'route', id: created.id })
+      showToast('Точка добавлена между карточками · время пересчитано')
+    }
+  }, [positions, insertion, onSelectionChange, showToast])
+
+  const handleDeleteRoute = useCallback((routeId: string) => {
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((route) => route.id === routeId)
+    )
+    if (ownerAlternative) {
+      deleteAlternativeRoute(trip.id, ownerAlternative.id, routeId)
+      if (selection?.id === routeId) onSelectionChange(null)
+      showToast('Точка альтернативы удалена')
+      return
+    }
+    const isForkOrJoin = trip.alternatives?.some((alternative) =>
+      alternative.forkRouteId === routeId || alternative.joinRouteId === routeId
+    )
+    const doDelete = () => {
+      deleteRoute(trip.id, routeId)
+      setMultiIds((previous) => previous.filter((id) => id !== routeId))
+      if (selection?.id === routeId) onSelectionChange(null)
+      showToast('Точка удалена', { label: 'Отменить', onClick: undoLastDelete }, 6000)
+    }
+    if (isForkOrJoin) {
+      showConfirm(
+        'Удалить точку?',
+        'К ней привязан альтернативный путь — после удаления ветка будет удалена или перекреплена.',
+        doDelete
+      )
+    } else {
+      doDelete()
+    }
+  }, [
+    trip.id,
+    trip.alternatives,
+    deleteRoute,
+    deleteAlternativeRoute,
+    undoLastDelete,
+    selection,
+    onSelectionChange,
+    showToast,
+    showConfirm,
+  ])
 
   const mainEdgeDescriptors = useMemo(
     () => routes.slice(0, -1).map((route, index) => ({
@@ -229,6 +318,11 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           timingInsight: insights[index] ?? null,
           onToggleLock,
           onRename,
+          onDelete: handleDeleteRoute,
+          onInsertAfter: (routeId: string) => {
+            const created = insertion.addAfter(routeId)
+            if (created) onSelectionChange({ kind: 'route', id: created.id })
+          },
         },
       }
     })
@@ -277,6 +371,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
                 destination: { ...target.destination, name },
               })
             },
+            onDelete: handleDeleteRoute,
           },
         })
       })
@@ -308,6 +403,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           isDetached: true,
           onToggleLock,
           onRename,
+          onDelete: handleDeleteRoute,
         },
       }
     })
@@ -332,6 +428,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     handleMobileDragReady,
     onToggleLock,
     onRename,
+    handleDeleteRoute,
+    insertion,
+    onSelectionChange,
     trip.id,
     toggleAlternativeRouteLock,
     updateAlternativeRoute,
@@ -370,6 +469,8 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           isInsertionTarget: dropTargetId === id,
           currency: trip.currency || '₽',
           onSelect: handleEdgeSelect,
+          onInsertBetween: () => insertOnEdge(route.id, toRoute.id),
+          onCycleTransport: () => cycleTransport(route),
         },
       }
     })
@@ -418,6 +519,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             alternativeName: alternative.name,
             isAlternative: true,
             alternativeEdgeRole: role,
+            onCycleTransport: role === 'alt-fork'
+              ? undefined
+              : () => cycleTransport(legRoute, alternative.id),
           },
         }
       }
@@ -457,7 +561,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     })
 
     return [...mainEdges, ...altEdges]
-  }, [routes, resolvedAlternatives, selection, liveStatus, trip.currency, handleEdgeSelect, dropTargetId])
+  }, [routes, resolvedAlternatives, selection, liveStatus, trip.currency, handleEdgeSelect, dropTargetId, insertOnEdge, cycleTransport])
 
   const nodesRef = useRef(nodes)
   nodesRef.current = nodes
@@ -548,7 +652,16 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     updateTripLayout,
   ])
 
-  const handleNodeClick: NodeMouseHandler<CheckpointNodeType> = useCallback((_event, node) => {
+  const handleNodeClick: NodeMouseHandler<CheckpointNodeType> = useCallback((event, node) => {
+    if (event.shiftKey) {
+      setMultiIds((previous) =>
+        previous.includes(node.id)
+          ? previous.filter((id) => id !== node.id)
+          : [...previous, node.id]
+      )
+      return
+    }
+    setMultiIds([])
     onSelectionChange({ kind: 'route', id: node.id })
   }, [onSelectionChange])
 
@@ -557,8 +670,185 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   }, [onSelectionChange])
 
   const handlePaneClick = useCallback(() => {
+    setMultiIds([])
     onSelectionChange(null)
   }, [onSelectionChange])
+
+  const handleNodeContextMenu: NodeMouseHandler<CheckpointNodeType> = useCallback((event, node) => {
+    event.preventDefault()
+    setContextMenu({ x: event.clientX, y: event.clientY, kind: 'route', id: node.id })
+  }, [])
+
+  const handleEdgeContextMenu: EdgeMouseHandler<TransitionEdgeType> = useCallback((event, edge) => {
+    event.preventDefault()
+    setContextMenu({ x: event.clientX, y: event.clientY, kind: 'edge', id: edge.id })
+  }, [])
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), [])
+
+  const contextMenuItems = useMemo<ContextMenuItem[]>(() => {
+    if (!contextMenu) return []
+    if (contextMenu.kind === 'edge') {
+      const descriptor = getEdgeDescriptor(trip, contextMenu.id)
+      if (!descriptor) return []
+      const items: ContextMenuItem[] = [
+        { label: 'Открыть параметры переезда', icon: <Settings2 size={13} />, onClick: () => onSelectionChange({ kind: 'edge', id: contextMenu.id }) },
+      ]
+      if (descriptor.kind === 'main') {
+        items.push({
+          label: 'Добавить точку между',
+          icon: <Plus size={13} />,
+          onClick: () => insertOnEdge(descriptor.sourceId, descriptor.targetId),
+        })
+        const navFrom = routes.find((route) => route.id === descriptor.sourceId)
+        const navTo = routes.find((route) => route.id === descriptor.targetId)
+        const navUrl = navFrom && navTo ? buildMapsDirectionsUrl(navFrom, navTo) : null
+        if (navUrl) {
+          items.push({
+            label: 'Открыть в навигаторе',
+            icon: <Navigation size={13} />,
+            onClick: () => window.open(navUrl, '_blank', 'noreferrer'),
+          })
+        }
+        const legRoute = routes.find((route) => route.id === descriptor.sourceId)
+        if (legRoute) {
+          items.push({ label: 'Сменить транспорт', icon: <Repeat size={13} />, onClick: () => cycleTransport(legRoute) })
+        }
+      }
+      return items
+    }
+
+    const routeId = contextMenu.id
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((route) => route.id === routeId)
+    )
+    const isMainRoute = routes.some((route) => route.id === routeId)
+    const route = routes.find((item) => item.id === routeId)
+      || (trip.detachedRoutes || []).find((item) => item.id === routeId)
+      || ownerAlternative?.routes.find((item) => item.id === routeId)
+    if (!route) return []
+
+    const items: ContextMenuItem[] = [
+      { label: 'Открыть параметры', icon: <Settings2 size={13} />, onClick: () => onSelectionChange({ kind: 'route', id: routeId }) },
+    ]
+    if (isMainRoute || ownerAlternative) {
+      items.push({
+        label: 'Дублировать точку',
+        icon: <Copy size={13} />,
+        onClick: () => {
+          const copy = duplicateRoute(trip.id, routeId)
+          if (copy) onSelectionChange({ kind: 'route', id: copy.id })
+        },
+      })
+    }
+    if (isMainRoute && routes.length > 2 && route.pointType === 'normal') {
+      items.push({
+        label: 'Отсоединить от маршрута',
+        icon: <Unlink size={13} />,
+        onClick: () => {
+          detachRoute(trip.id, routeId)
+          showToast('Точка отсоединена от маршрута', { label: 'Отменить', onClick: undoLastDelete }, 6000)
+        },
+      })
+      items.push({
+        label: route.isOvernight ? 'Обычная точка' : 'Сделать ночёвкой',
+        icon: <Moon size={13} />,
+        onClick: () => updateRoute(trip.id, routeId, { isOvernight: !route.isOvernight }),
+      })
+    }
+    const locked = Boolean(route.isLocked)
+    items.push({
+      label: locked ? 'Снять закрепление времени' : 'Закрепить время',
+      icon: locked ? <Unlock size={13} /> : <Lock size={13} />,
+      onClick: () => {
+        if (ownerAlternative) toggleAlternativeRouteLock(trip.id, ownerAlternative.id, routeId)
+        else toggleRouteLock(trip.id, routeId)
+      },
+    })
+    items.push({ label: 'Удалить точку', icon: <Trash2 size={13} />, danger: true, onClick: () => handleDeleteRoute(routeId) })
+    return items
+  }, [
+    contextMenu,
+    trip,
+    routes,
+    onSelectionChange,
+    insertOnEdge,
+    cycleTransport,
+    duplicateRoute,
+    detachRoute,
+    toggleRouteLock,
+    toggleAlternativeRouteLock,
+    handleDeleteRoute,
+    updateRoute,
+    showToast,
+    undoLastDelete,
+  ])
+
+  const handleBatchDelete = useCallback(() => {
+    const ids = multiIds.filter((id) => routes.some((route) => route.id === id))
+    if (ids.length === 0) return
+    deleteRoutes(trip.id, ids)
+    setMultiIds([])
+    onSelectionChange(null)
+    showToast(`Удалено точек: ${ids.length}`, { label: 'Отменить', onClick: undoLastDelete }, 6000)
+  }, [multiIds, routes, trip.id, deleteRoutes, onSelectionChange, showToast, undoLastDelete])
+
+  const handleBatchLock = useCallback((lock: boolean) => {
+    multiIds.forEach((id) => {
+      const route = routes.find((item) => item.id === id)
+      if (!route || route.isLocked === lock) return
+      toggleRouteLock(trip.id, id)
+    })
+  }, [multiIds, routes, trip.id, toggleRouteLock])
+
+  const handleDragOver = useCallback((event: DragEvent) => {
+    const hasDock = event.dataTransfer.types.includes(DOCK_DRAG_MIME)
+    const hasFiles = event.dataTransfer.types.includes('Files')
+    if (!hasDock && !hasFiles) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = hasDock ? 'copy' : 'copy'
+  }, [])
+
+  const handleDrop = useCallback(async (event: DragEvent) => {
+    const file = event.dataTransfer.files?.[0]
+    if (file && (file.name.toLowerCase().endsWith('.ics') || file.type.includes('calendar'))) {
+      event.preventDefault()
+      const text = await file.text()
+      const points = parseIcsEvents(text)
+      if (points.length === 0) {
+        showToast('В файле не нашлось событий для импорта')
+        return
+      }
+      const createdId = insertion.addPoints(points)
+      if (createdId) {
+        onSelectionChange({ kind: 'route', id: createdId })
+        showToast(`Добавлено точек из календаря: ${points.length}`)
+      }
+      return
+    }
+    const kind = event.dataTransfer.getData(DOCK_DRAG_MIME) as DockRouteKind | ''
+    if (!kind) return
+    event.preventDefault()
+    const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const hit = findDropInsertion(
+      '',
+      point,
+      mainEdgeDescriptors,
+      positions,
+      64,
+      isMobile,
+      NODE_WIDTH
+    )
+    if (hit) {
+      const created = insertion.addBetween(hit.sourceId, hit.targetId, snapPosition(point))
+      if (created) {
+        onSelectionChange({ kind: 'route', id: created.id })
+        showToast('Точка встроена в маршрут · время пересчитано')
+      }
+      return
+    }
+    insertion.addAt(kind)
+  }, [screenToFlowPosition, mainEdgeDescriptors, positions, isMobile, insertion, onSelectionChange, showToast])
 
   const handleConnect = useCallback((connection: Connection) => {
     if (!connection.source || !connection.target) return
@@ -674,7 +964,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   ])
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" onDragOver={handleDragOver} onDrop={handleDrop}>
       <ReactFlow<CheckpointNodeType, TransitionEdgeType>
         key={trip.id}
         nodes={nodes}
@@ -685,7 +975,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onNodeClick={handleNodeClick}
+        onNodeContextMenu={handleNodeContextMenu}
         onEdgeClick={handleEdgeClick}
+        onEdgeContextMenu={handleEdgeContextMenu}
         onPaneClick={handlePaneClick}
         onConnect={handleConnect}
         onReconnect={handleReconnect}
@@ -719,6 +1011,51 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         showMinimap={showMinimap}
         onToggleMinimap={() => setShowMinimap((value) => !value)}
       />
+      {multiIds.length > 0 && (
+        <div className="pointer-events-auto absolute left-1/2 top-[84px] z-30 -translate-x-1/2 print-hidden">
+          <div className="hud-pill flex items-center gap-1 p-1">
+            <span className="px-2 text-[11px] font-medium text-ink-muted tnum">Выбрано: {multiIds.length}</span>
+            <span className="w-px h-5 bg-line mx-0.5" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => handleBatchLock(true)}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+            >
+              Закрепить
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBatchLock(false)}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+            >
+              Снять
+            </button>
+            <button
+              type="button"
+              onClick={handleBatchDelete}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/10 transition-colors"
+            >
+              Удалить
+            </button>
+            <span className="w-px h-5 bg-line mx-0.5" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setMultiIds([])}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-ink-dim hover:text-ink hover:bg-white/[0.07] transition-colors"
+            >
+              Сбросить
+            </button>
+          </div>
+        </div>
+      )}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenuItems}
+          onClose={closeContextMenu}
+        />
+      )}
     </div>
   )
 }

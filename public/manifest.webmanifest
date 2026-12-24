@@ -28,5 +28,19 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Новая поездка",
+      "short_name": "Новая поездка",
+      "url": "/travel-planir/?action=new",
+      "icons": [{ "src": "/travel-planir/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Демо-маршрут",
+      "short_name": "Демо",
+      "url": "/travel-planir/?action=demo",
+      "icons": [{ "src": "/travel-planir/icons/icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

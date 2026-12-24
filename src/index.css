@@ -312,6 +312,22 @@
     50% { box-shadow: 0 0 0 7px rgba(var(--color-accent), 0), 0 0 32px rgba(var(--color-accent), 0.5); }
   }
 
+  @keyframes context-menu-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes check-pop {
+    0% { transform: scale(0.6); }
+    60% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes confetti-fall {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(105vh) rotate(560deg); opacity: 0.7; }
+  }
+
   @keyframes edge-calm {
     to { stroke-dashoffset: -24; }
   }
@@ -343,6 +359,14 @@
 
   .animate-insertion-pulse {
     animation: insertion-pulse 1.4s ease-in-out infinite;
+  }
+
+  .animate-context-menu-in {
+    animation: context-menu-in 120ms ease-out;
+  }
+
+  .animate-check-pop {
+    animation: check-pop 220ms ease-out;
   }
 
   .react-flow__minimap {
@@ -436,7 +460,9 @@
   .animate-edge-flow,
   .animate-edge-calm,
   .animate-sheet-up,
-  .animate-flash-value {
+  .animate-flash-value,
+  .animate-check-pop,
+  .animate-context-menu-in {
     animation: none !important;
   }
 

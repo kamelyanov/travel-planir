@@ -1,11 +1,12 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import { useTripStore } from './store/useTripStore'
 import { useNow } from './hooks/useNow'
 import { useColorTheme } from './hooks/useColorTheme'
-import { getTimeConflicts } from './utils/timeUtils'
+import { getTimeConflicts, getLiveStatus } from './utils/timeUtils'
 import { isChecklistRelevant } from './lib/routeStatus'
 import { getEdgeDescriptor } from './lib/alternatives'
+import { wasTripCelebrated } from './lib/tripHistory'
 import { scrollToCheckpoint } from './lib/scrollTo'
 import type { Selection } from './types/canvas'
 import { ModalDialog } from './components/ui/ModalDialog'
@@ -17,6 +18,8 @@ import { InspectorPanel } from './components/hud/InspectorPanel'
 import { ChecklistPanel } from './components/hud/ChecklistPanel'
 import { ActionDock } from './components/hud/ActionDock'
 import { NowBadge } from './components/hud/NowBadge'
+import { LiveTripScreen } from './components/hud/LiveTripScreen'
+import { PostTripScreen } from './components/hud/PostTripScreen'
 import { StartScreen } from './components/hud/StartScreen'
 
 function App() {
@@ -26,8 +29,40 @@ function App() {
   const [summaryOpen, setSummaryOpen] = useState(true)
   const [checklistOpen, setChecklistOpen] = useState(false)
   const [tripKey, setTripKey] = useState<string | null>(null)
+  const [liveOpen, setLiveOpen] = useState(false)
+  const [postTripDismissed, setPostTripDismissed] = useState(false)
   const now = useNow()
   const { themeId, setThemeId } = useColorTheme()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const action = params.get('action')
+    if (action === 'new' || action === 'demo') {
+      const store = useTripStore.getState()
+      if (action === 'new') store.createTrip()
+      else store.createDemoTrip()
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const key = event.key.toLowerCase()
+      if (key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) useTripStore.getState().redo()
+        else useTripStore.getState().undo()
+      } else if (key === 'y') {
+        event.preventDefault()
+        useTripStore.getState().redo()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   const activeTrip = trips.find((trip) => trip.id === activeTripId) || null
 
@@ -36,6 +71,8 @@ function App() {
     setSelection(null)
     setSummaryOpen(true)
     setChecklistOpen(false)
+    setLiveOpen(false)
+    setPostTripDismissed(false)
   }
 
   const routes = activeTrip?.routes || []
@@ -84,6 +121,12 @@ function App() {
   const showInspector = Boolean(activeTrip && validSelection)
   const showChecklist = Boolean(activeTrip && !validSelection && checklistOpen && checklistRelevant)
   const showSummary = Boolean(activeTrip && !validSelection && !showChecklist && summaryOpen)
+  const showPostTrip = Boolean(
+    activeTrip
+    && !postTripDismissed
+    && getLiveStatus(activeTrip, now)?.phase === 'finished'
+    && !wasTripCelebrated(activeTrip.id)
+  )
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-canvas text-ink transition-colors duration-300" style={{ backgroundColor: 'rgb(var(--color-canvas))' }}>
@@ -119,8 +162,9 @@ function App() {
           />
 
           {(showInspector || showChecklist || showSummary) && (
-            <div className="pointer-events-none absolute right-3 top-[72px] z-30 sm:right-4 sm:top-[76px] md:right-5 md:top-[84px]">
-              <div className="pointer-events-auto">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 right-3 top-[72px] z-30 sm:right-4 sm:top-[76px] md:inset-x-auto md:right-5 md:top-[84px]">
+              <div className="pointer-events-auto h-full overflow-y-auto md:h-auto md:overflow-visible rounded-t-3xl md:rounded-t-none">
+                <div className="md:hidden mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
                 {showInspector && validSelection && (
                   <InspectorPanel
                     trip={activeTrip}
@@ -131,13 +175,21 @@ function App() {
                 )}
                 {!showInspector && showChecklist && <ChecklistPanel trip={activeTrip} />}
                 {!showInspector && !showChecklist && showSummary && (
-                  <TripSummaryPanel trip={activeTrip} conflictsCount={conflictsCount} onClose={handleCloseSummary} />
+                  <TripSummaryPanel trip={activeTrip} conflictsCount={conflictsCount} onClose={handleCloseSummary} onOpenLive={() => setLiveOpen(true)} />
                 )}
               </div>
             </div>
           )}
 
-          <NowBadge trip={activeTrip} />
+          {liveOpen && (
+            <LiveTripScreen trip={activeTrip} onClose={() => setLiveOpen(false)} />
+          )}
+
+          {showPostTrip && (
+            <PostTripScreen trip={activeTrip} onClose={() => setPostTripDismissed(true)} />
+          )}
+
+          <NowBadge trip={activeTrip} onOpen={() => setLiveOpen(true)} />
           <ActionDock trip={activeTrip} onAddRoute={handleAddRoute} />
         </>
       ) : (

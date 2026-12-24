@@ -23,6 +23,8 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   onMobileDragReady?: (routeId: string, ready: boolean) => void
   onToggleLock: (routeId: string) => void
   onRename: (routeId: string, name: string) => void
+  onDelete?: (routeId: string) => void
+  onInsertAfter?: (routeId: string) => void
 }
 
 export type CheckpointNodeType = Node<CheckpointNodeData, 'checkpoint'>
@@ -38,6 +40,8 @@ export interface TransitionEdgeData extends Record<string, unknown> {
   isInsertionTarget?: boolean
   currency: string
   onSelect: (edgeId: string) => void
+  onInsertBetween?: () => void
+  onCycleTransport?: () => void
   alternativeId?: string
   alternativeName?: string
   isAlternative?: boolean

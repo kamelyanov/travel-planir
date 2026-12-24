@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, ListChecks, Plus, X } from 'lucide-react'
 import type { Trip } from '../../types'
 import { useTripStore } from '../../store/useTripStore'
+import { Confetti } from '../ui/Confetti'
 
 interface ChecklistPanelProps {
   trip: Trip
@@ -18,6 +19,15 @@ export function ChecklistPanel({ trip }: ChecklistPanelProps) {
     if (!newItem.trim()) return
     addChecklistItem(trip.id, newItem)
     setNewItem('')
+  }
+
+  const handleToggle = (itemId: string) => {
+    const item = items.find((entry) => entry.id === itemId)
+    navigator.vibrate?.(8)
+    toggleChecklistItem(trip.id, itemId)
+    if (item && !item.done && doneCount + 1 === items.length) {
+      navigator.vibrate?.([20, 60, 20])
+    }
   }
 
   return (
@@ -41,12 +51,21 @@ export function ChecklistPanel({ trip }: ChecklistPanelProps) {
         </div>
       )}
 
+      {items.length > 0 && doneCount === items.length && (
+        <>
+          <Confetti />
+          <div className="mb-3 rounded-inner border border-positive/40 bg-positive-soft px-3 py-2 text-[11px] font-medium text-emerald-200 animate-check-pop">
+            Всё собрано! Можно выдохнуть и выходить 🎒
+          </div>
+        </>
+      )}
+
       <div className="space-y-1 max-h-[40vh] overflow-y-auto pr-0.5">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2 group py-1">
             <button
               type="button"
-              onClick={() => toggleChecklistItem(trip.id, item.id)}
+              onClick={() => handleToggle(item.id)}
               className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors ${
                 item.done
                   ? 'bg-accent border-accent text-white'
@@ -54,7 +73,7 @@ export function ChecklistPanel({ trip }: ChecklistPanelProps) {
               }`}
               aria-label={item.done ? `Снять отметку: ${item.label}` : `Отметить: ${item.label}`}
             >
-              {item.done && <Check size={12} />}
+              {item.done && <Check size={12} className="animate-check-pop" />}
             </button>
             <span className={`flex-1 text-xs min-w-0 truncate ${
               item.done ? 'line-through text-ink-dim' : 'text-ink'

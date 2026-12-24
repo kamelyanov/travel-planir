@@ -52,7 +52,18 @@ export interface Route {
   isNew: boolean
   colorTheme: ColorTheme
   transportType: TransportType
+  isOvernight?: boolean
+  costCategory?: CostCategory
   creationOrder: number
+}
+
+export type CostCategory = 'transport' | 'food' | 'tickets' | 'other'
+
+export const COST_CATEGORY_LABELS: Record<CostCategory, string> = {
+  transport: 'Транспорт',
+  food: 'Еда',
+  tickets: 'Билеты',
+  other: 'Прочее',
 }
 
 export type AlternativeLeg = Pick<

@@ -1,59 +1,81 @@
-import { useState, type ReactNode } from 'react'
-import { Flag, GitBranch, LayoutTemplate, MapPin, PlayCircle, RotateCcw } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeftRight, Flag, GitBranch, LayoutTemplate, ListPlus, MapPin, Mic, PlayCircle, RotateCcw, X } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
-import { POINT_TYPES } from '../../constants/themes'
 import { pickSuggestedFork } from '../../lib/alternatives'
+import { parseTextPoints, parseVoiceCommand, type ImportedPoint } from '../../lib/textImport'
+import { DOCK_DRAG_MIME, useRouteInsertion, type DockRouteKind } from '../../hooks/useRouteInsertion'
 import type { Trip } from '../../types'
 import { ModeSwitch } from './ModeSwitch'
 import { TemplatePickerDialog } from './TemplatePicker'
+
+interface SpeechRecognitionLike {
+  lang: string
+  interimResults: boolean
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
+  onerror: (() => void) | null
+  onend: (() => void) | null
+  start: () => void
+}
+
+function getRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
+  const w = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecognitionLike
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike
+  }
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null
+}
 
 interface ActionDockProps {
   trip: Trip
   onAddRoute: (routeId: string) => void
 }
 
+const ONBOARDING_KEY = 'travel_onboarding_dismissed'
+
 export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [onboardingDismissed, setOnboardingDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_KEY) === '1'
+    } catch {
+      return true
+    }
+  })
   const {
-    addRoute,
     addAlternative,
-    setPointType,
     deleteTrip,
     createDemoTrip,
     createTripFromTemplate,
     setTripDirection,
     undoLastDelete,
+    reverseTrip,
   } = useTripStore()
   const { showConfirm, showToast } = useModalStore()
+
+  const { addStart, addStop, addFinish, addPoints } = useRouteInsertion(trip, onAddRoute)
+  const [showListImport, setShowListImport] = useState(false)
+  const [listText, setListText] = useState('')
+  const [listening, setListening] = useState(false)
+  const recognitionCtor = getRecognitionCtor()
 
   const direction = trip.calcDirection || 'forward'
   const routes = trip.routes
 
-  const addStart = () => {
-    const created = addRoute(trip.id, { destination: { name: '' } }, routes[0]?.id ?? null, 'before')
-    if (!created) return
-    setPointType(trip.id, created.id, POINT_TYPES.start)
-    onAddRoute(created.id)
+  const showOnboarding = !onboardingDismissed && routes.length === 1
+  const dismissOnboarding = () => {
+    setOnboardingDismissed(true)
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1')
+    } catch {
+      // ignore
+    }
   }
 
-  const addFinish = () => {
-    const created = addRoute(trip.id, { destination: { name: '' } })
-    if (!created) return
-    setPointType(trip.id, created.id, POINT_TYPES.finish)
-    onAddRoute(created.id)
-  }
-
-  const addStop = () => {
-    const lastRoute = routes[routes.length - 1]
-    const insertsBeforeFinish = lastRoute?.pointType === POINT_TYPES.finish
-    const created = insertsBeforeFinish
-      ? addRoute(trip.id, { destination: { name: '' } }, lastRoute.id, 'before')
-      : addRoute(trip.id, { destination: { name: '' } })
-    if (!created) return
-    if (!insertsBeforeFinish) setPointType(trip.id, created.id, POINT_TYPES.finish)
-    onAddRoute(created.id)
-  }
+  useEffect(() => {
+    if (!onboardingDismissed && routes.length > 1) dismissOnboarding()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes.length])
 
   const addAlternativePath = () => {
     const suggestion = pickSuggestedFork(routes)
@@ -63,6 +85,52 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
     if (!created || !firstRoute) return
     onAddRoute(firstRoute.id)
     showToast(`Альтернатива «${created.name}» добавлена — перекрепите её концы на нужные карточки`)
+  }
+
+  const handleListImport = () => {
+    const points = parseTextPoints(listText)
+    if (points.length === 0) {
+      showToast('Напишите точки списком — например: «Вокзал, 30 мин»')
+      return
+    }
+    const createdId = addPoints(points)
+    if (createdId) {
+      setListText('')
+      setShowListImport(false)
+      showToast(`Добавлено точек: ${points.length}`)
+    }
+  }
+
+  const handleVoice = () => {
+    if (!recognitionCtor || listening) return
+    const recognition = new recognitionCtor()
+    recognition.lang = 'ru-RU'
+    recognition.interimResults = false
+    setListening(true)
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || ''
+      const point: ImportedPoint | null = parseVoiceCommand(transcript)
+      if (point) {
+        const createdId = addPoints([point])
+        if (createdId) showToast(`Добавлено: ${point.name}`)
+      } else {
+        showToast(`Не разобрал: «${transcript}» — попробуйте «добавь Кофейня, 40 минут»`)
+      }
+    }
+    recognition.onerror = () => showToast('Голос не распознан — проверьте микрофон')
+    recognition.onend = () => setListening(false)
+    recognition.start()
+  }
+
+  const handleReverse = () => {
+    showConfirm(
+      'Развернуть маршрут?',
+      'Точки выстроятся в обратном порядке: старт и финиш поменяются местами, транспортные ноги сохранятся, альтернативные пути будут удалены. Направление пересчёта останется прежним.',
+      () => {
+        reverseTrip(trip.id)
+        showToast('Маршрут развёрнут в обратную сторону')
+      }
+    )
   }
 
   const handleReset = () => {
@@ -84,15 +152,77 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 print-hidden">
+        {showOnboarding && (
+          <div className="pointer-events-auto hud-pill flex items-center gap-2 px-3 py-2 animate-context-menu-in">
+            <span className="text-[11px] text-ink">
+              Начните с одной точки — нажмите{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  dismissOnboarding()
+                  addStop()
+                }}
+                className="font-semibold text-accent underline underline-offset-2"
+              >
+                «Остановка»
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={dismissOnboarding}
+              className="p-1 rounded-md text-ink-dim hover:text-ink"
+              aria-label="Скрыть подсказку"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+        {showListImport && (
+          <div className="pointer-events-auto hud-pill flex flex-col gap-2 px-3 py-2.5 w-[min(360px,calc(100vw-24px))] animate-context-menu-in">
+            <textarea
+              value={listText}
+              onChange={(event) => setListText(event.target.value)}
+              rows={4}
+              placeholder={'Вокзал, 30 мин\nКофейня, 45 мин\nМузей'}
+              className="ozon-input text-xs resize-none"
+              aria-label="Список точек для импорта"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleListImport}
+                className="ozon-btn-primary text-xs px-3 py-1.5"
+              >
+                Добавить точки
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowListImport(false)}
+                className="ozon-btn-secondary text-xs px-3 py-1.5"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        )}
         <ModeSwitch
           direction={direction}
           onChange={(nextDirection) => setTripDirection(trip.id, nextDirection)}
           className="pointer-events-auto"
         />
         <div className="hud-pill pointer-events-auto flex items-center gap-0.5 p-1.5 max-w-full overflow-x-auto">
-          <DockButton icon={<PlayCircle size={15} className="text-positive" />} label="Старт" title="Добавить точку старта в начало маршрута" onClick={addStart} />
-          <DockButton icon={<MapPin size={15} />} label="Остановка" title="Добавить остановку перед финишем" onClick={addStop} />
-          <DockButton icon={<Flag size={14} className="text-rose-300" />} label="Финиш" title="Добавить финишную точку в конец маршрута" onClick={addFinish} />
+          <DockButton icon={<PlayCircle size={15} className="text-positive" />} label="Старт" title="Добавить точку старта в начало маршрута (можно перетащить на стрелку)" kind="start" onClick={addStart} />
+          <DockButton icon={<MapPin size={15} />} label="Остановка" title="Добавить остановку перед финишем (можно перетащить на стрелку)" kind="stop" onClick={addStop} />
+          <DockButton icon={<Flag size={14} className="text-rose-300" />} label="Финиш" title="Добавить финишную точку в конец маршрута (можно перетащить на стрелку)" kind="finish" onClick={addFinish} />
+          <DockButton icon={<ListPlus size={14} />} label="Из списка" title="Добавить несколько точек списком: «Название, N мин» на строку" onClick={() => setShowListImport((value) => !value)} />
+          {recognitionCtor && (
+            <DockButton
+              icon={<Mic size={14} className={listening ? 'text-accent animate-pulse' : ''} />}
+              label={listening ? 'Слушаю…' : 'Голос'}
+              title="Назовите точку вслух: «добавь Кофейня, 40 минут»"
+              onClick={handleVoice}
+            />
+          )}
           <DockButton
             icon={<GitBranch size={14} className="text-amber-300" />}
             label="Альтернатива"
@@ -100,6 +230,7 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
             onClick={addAlternativePath}
           />
           <span className="mx-0.5 h-6 w-px bg-line flex-shrink-0" aria-hidden="true" />
+          <DockButton icon={<ArrowLeftRight size={14} />} label="Развернуть" title="Развернуть маршрут в обратную сторону" onClick={handleReverse} />
           <DockButton icon={<LayoutTemplate size={15} />} label="Шаблоны" title="Создать поездку из шаблона" onClick={() => setPickerOpen(true)} />
           <DockButton icon={<PlayCircle size={15} />} label="Демо" title="Открыть демо-маршрут со всеми возможностями" onClick={() => createDemoTrip()} />
           <span className="mx-0.5 h-6 w-px bg-line flex-shrink-0" aria-hidden="true" />
@@ -125,14 +256,21 @@ interface DockButtonProps {
   label: string
   title: string
   onClick: () => void
+  kind?: DockRouteKind
 }
 
-function DockButton({ icon, label, title, onClick }: DockButtonProps) {
+function DockButton({ icon, label, title, onClick, kind }: DockButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
+      draggable={Boolean(kind)}
+      onDragStart={(event) => {
+        if (!kind) return
+        event.dataTransfer.setData(DOCK_DRAG_MIME, kind)
+        event.dataTransfer.effectAllowed = 'copy'
+      }}
       className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors whitespace-nowrap flex-shrink-0"
     >
       {icon}

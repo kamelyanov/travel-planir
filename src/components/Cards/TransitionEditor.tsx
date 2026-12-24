@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { GitBranch, Lock, Plus, Smile, Wallet } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { GitBranch, Lock, Navigation, Plus, Smile, TrainFront, Wallet } from 'lucide-react'
 import { TRANSPORT_TYPES, TRANSITION_EMOJIS, TRANSPORT_KEYS } from '../../constants/themes'
-import type { Route, RouteUpdates, TransportType } from '../../types'
+import { COST_CATEGORY_LABELS, type CostCategory, type Route, type RouteUpdates, type TransportType } from '../../types'
 import { formatDuration, getHeadwayMinutes, normalizeTravelDuration } from '../../utils/timeUtils'
+import { buildMapsDirectionsUrl } from '../../lib/navLinks'
+import { fetchNearestDepartures, getScheduleApiKey, type ScheduleDeparture } from '../../lib/yandexSchedule'
 import { useTripStore } from '../../store/useTripStore'
 import { DurationStepper } from '../ui/DurationStepper'
 import { Collapsible } from '../ui/Collapsible'
@@ -31,6 +33,7 @@ export function TransitionEditor({
   onRouteCreated,
 }: TransitionEditorProps) {
   const [showEmojis, setShowEmojis] = useState(false)
+  const [departures, setDepartures] = useState<ScheduleDeparture[]>([])
   const {
     updateRoute,
     addRoute,
@@ -61,6 +64,27 @@ export function TransitionEditor({
 
   const fromName = fromRoute.destination.name || 'Точка'
   const toName = toRoute.destination.name || 'Точка'
+
+  const canFetchSchedule = legKind === 'main'
+    && !isAlternative
+    && Boolean(getScheduleApiKey())
+    && transportKey !== 'walking'
+    && fromRoute.destination.name.trim().length > 1
+    && toRoute.destination.name.trim().length > 1
+
+  useEffect(() => {
+    setDepartures([])
+    if (!canFetchSchedule) return
+    let cancelled = false
+    fetchNearestDepartures(fromRoute.destination.name, toRoute.destination.name)
+      .then((result) => {
+        if (!cancelled) setDepartures(result)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [canFetchSchedule, fromRoute.destination.name, toRoute.destination.name])
 
   const scheduleExample = (() => {
     if (!headwayMinutes) return ''
@@ -130,6 +154,41 @@ export function TransitionEditor({
       </div>
 
       <div className="grid gap-3 p-3 rounded-inner bg-white/[0.03] border border-line">
+        {(() => {
+          const directionsUrl = buildMapsDirectionsUrl(fromRoute, toRoute)
+          if (!directionsUrl) return null
+          return (
+            <a
+              href={directionsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.04] px-2.5 py-2 text-[11px] font-medium text-ink hover:text-accent hover:border-line-accent transition-colors"
+            >
+              <Navigation size={12} />
+              Открыть в навигаторе
+            </a>
+          )
+        })()}
+        {canFetchSchedule && departures.length > 0 && (
+          <div className="rounded-lg border border-line bg-white/[0.03] px-2.5 py-2">
+            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-dim">
+              <TrainFront size={11} />
+              Ближайшие рейсы
+            </div>
+            <div className="space-y-1">
+              {departures.map((departure) => (
+                <div key={`${departure.departure}-${departure.threadTitle}`} className="flex items-center gap-2 text-[11px] text-ink-muted tnum">
+                  <span className="text-ink font-semibold">{departure.departure}</span>
+                  {departure.arrival && <span>→ {departure.arrival}</span>}
+                  <span className="truncate">{departure.threadTitle}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {canFetchSchedule && departures.length === 0 && (
+          <p className="text-[10px] text-ink-dim">Рейсы по API Яндекс.Расписаний не найдены — ориентируйтесь на интервал отправлений.</p>
+        )}
         <div>
           <label className="ozon-label" htmlFor="transition-transport">Тип транспорта</label>
           <select
@@ -193,6 +252,17 @@ export function TransitionEditor({
               placeholder="0"
             />
           </div>
+          <select
+            value={fromRoute.costCategory || 'transport'}
+            onChange={(e) => updateLeg({ costCategory: e.target.value as CostCategory })}
+            className="ozon-input mt-1.5 py-1.5 text-xs"
+            title="Категория расхода"
+            aria-label="Категория расхода"
+          >
+            {Object.entries(COST_CATEGORY_LABELS).map(([key, label]) => (
+              <option key={key} value={key} className="bg-surface text-ink">{label}</option>
+            ))}
+          </select>
         </div>
       </div>
 

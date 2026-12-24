@@ -62,6 +62,16 @@ const tripsData: Trip[] = (migratedTrips || initialTrips).map((trip) => ({
 
 const collapsedRoutesData = storage.loadCollapsedRoutes() || {}
 
+interface HistoryEntry {
+  trips: Trip[]
+  activeTripId: string | null
+}
+
+const HISTORY_LIMIT = 50
+const historyPast: HistoryEntry[] = []
+const historyFuture: HistoryEntry[] = []
+let isTimeTravel = false
+
 function persistTrips(trips: Trip[], activeTripId: string | null): Pick<TripStore, 'trips' | 'activeTripId' | 'lastSavedAt'> {
   const saved = storage.saveTrips(trips)
   return { trips, activeTripId, lastSavedAt: saved ? Date.now() : null }
@@ -168,6 +178,11 @@ export interface TripStore {
   addRoute: (tripId: string, routeData?: RouteDraft, refRouteId?: string | null, position?: RouteUpdatePosition) => Route | null
   updateRoute: (tripId: string, routeId: string, updates: RouteUpdates) => void
   deleteRoute: (tripId: string, routeId: string) => void
+  deleteRoutes: (tripId: string, routeIds: string[]) => void
+  duplicateRoute: (tripId: string, routeId: string) => Route | null
+  reverseTrip: (tripId: string) => void
+  undo: () => void
+  redo: () => void
   detachRoute: (tripId: string, routeId: string) => Route | null
   connectRoutes: (tripId: string, sourceId: string, targetId: string) => void
   insertRouteOnEdge: (
@@ -765,6 +780,94 @@ export const useTripStore = create<TripStore>((set, get) => ({
     })
   },
 
+  deleteRoutes: (tripId, routeIds) => {
+    const { trips, activeTripId } = get()
+    const targetTrip = trips.find((t) => t.id === tripId)
+    if (!targetTrip) return
+    const idSet = new Set(routeIds)
+    const routes = targetTrip.routes.filter((r) => !idSet.has(r.id))
+    const removedCount = targetTrip.routes.length - routes.length
+    if (removedCount === 0) return
+
+    const updatedTrips = routes.length > 0
+      ? updateActiveTrip(trips, tripId, (trip) => syncTripAlternatives({
+          ...trip,
+          routes: recalculateRoutes(routes, trip.calcDirection || 'forward'),
+        }))
+      : trips.filter((t) => t.id !== tripId)
+    const nextActiveId = !updatedTrips.some((t) => t.id === tripId)
+      ? (updatedTrips[0]?.id || null)
+      : activeTripId
+
+    set({
+      ...persistTrips(updatedTrips, nextActiveId),
+      lastDeletedSnapshot: {
+        type: 'route',
+        tripId,
+        routes: targetTrip.routes,
+        detachedRoutes: targetTrip.detachedRoutes,
+        layout: targetTrip.layout,
+        alternatives: targetTrip.alternatives?.map(cloneAlternative),
+        routeName: removedCount > 1 ? `${removedCount} точек` : undefined,
+      },
+    })
+  },
+
+  duplicateRoute: (tripId, routeId) => {
+    const { trips, activeTripId } = get()
+    const trip = trips.find((t) => t.id === tripId)
+    if (!trip) return null
+
+    const mainIndex = trip.routes.findIndex((r) => r.id === routeId)
+    if (mainIndex >= 0) {
+      const source = trip.routes[mainIndex]
+      const isEndpoint = source.pointType !== POINT_TYPES.normal
+      const copy: Route = {
+        ...source,
+        id: nanoid(),
+        pointType: isEndpoint ? POINT_TYPES.normal : source.pointType,
+        colorTheme: isEndpoint ? 'white' as const : source.colorTheme,
+        fixedField: [],
+        isLocked: false,
+        destination: {
+          ...source.destination,
+          name: source.destination.name ? `${source.destination.name} (копия)` : '',
+        },
+        dates: { ...source.dates },
+      }
+      const routes = [...trip.routes]
+      routes.splice(mainIndex + 1, 0, copy)
+      const updatedTrips = updateActiveTrip(trips, tripId, (t) => syncTripAlternatives({
+        ...t,
+        routes: recalculateRoutes(routes, t.calcDirection || 'forward'),
+      }))
+      set({ ...persistTrips(updatedTrips, activeTripId) })
+      return copy
+    }
+
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((r) => r.id === routeId)
+    )
+    const altSource = ownerAlternative?.routes.find((r) => r.id === routeId)
+    if (!ownerAlternative || !altSource) return null
+    const created = get().addAlternativeRoute(
+      tripId,
+      ownerAlternative.id,
+      {
+        destination: {
+          ...altSource.destination,
+          name: altSource.destination.name ? `${altSource.destination.name} (копия)` : '',
+        },
+        stayDuration: altSource.stayDuration,
+        notes: altSource.notes,
+        cost: altSource.cost,
+      },
+      routeId,
+      'after'
+    )
+    return created
+  },
+
   detachRoute: (tripId, routeId) => {
     const { trips, activeTripId } = get()
     const targetTrip = trips.find((t) => t.id === tripId)
@@ -913,6 +1016,77 @@ export const useTripStore = create<TripStore>((set, get) => ({
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },
 
+  reverseTrip: (tripId) => {
+    const { trips, activeTripId } = get()
+    const trip = trips.find((t) => t.id === tripId)
+    if (!trip || trip.routes.length < 2) return
+    const old = trip.routes
+    const n = old.length
+    const oldStart = old[0]
+    const oldFinish = old[n - 1]
+    const swapField = (field: FixedField): FixedField =>
+      field === 'arrival' ? 'departure' : field === 'departure' ? 'arrival' : field
+
+    const reversed: Route[] = old.map((_route, i) => {
+      const mirrored = old[n - 1 - i]
+      const donor = i < n - 1 ? old[n - 2 - i] : null
+      const isNewStart = i === 0
+      const isNewFinish = i === n - 1
+      return {
+        ...mirrored,
+        pointType: isNewStart
+          ? POINT_TYPES.start
+          : isNewFinish
+            ? POINT_TYPES.finish
+            : mirrored.pointType !== POINT_TYPES.normal
+              ? POINT_TYPES.normal
+              : mirrored.pointType,
+        colorTheme: isNewStart || isNewFinish
+          ? 'gray' as const
+          : mirrored.colorTheme === 'gray' ? 'white' as const : mirrored.colorTheme,
+        transportType: donor ? donor.transportType : mirrored.transportType,
+        travelDuration: donor ? donor.travelDuration : 0,
+        headwayMinutes: donor ? donor.headwayMinutes : 0,
+        scheduleAnchorTime: donor ? donor.scheduleAnchorTime : mirrored.scheduleAnchorTime,
+        waitMinutes: donor ? donor.waitMinutes : 0,
+        cost: donor ? donor.cost : 0,
+        details: donor ? donor.details : '',
+        fixedField: (mirrored.fixedField || []).map(swapField),
+        eventTime: isNewFinish ? oldFinish.eventTime : mirrored.eventTime,
+        stayDuration: isNewStart ? oldStart.stayDuration : isNewFinish ? 0 : mirrored.stayDuration,
+        preEventBufferMinutes: isNewFinish ? oldFinish.preEventBufferMinutes : 0,
+      }
+    })
+
+    const updatedTrips = updateActiveTrip(trips, tripId, (t) => syncTripAlternatives({
+      ...t,
+      routes: recalculateRoutes(reversed, t.calcDirection || 'forward'),
+      alternatives: [],
+      layout: undefined,
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  undo: () => {
+    const entry = historyPast.pop()
+    if (!entry) return
+    const { trips, activeTripId } = get()
+    historyFuture.push({ trips, activeTripId })
+    isTimeTravel = true
+    set({ ...persistTrips(entry.trips, entry.activeTripId) })
+    isTimeTravel = false
+  },
+
+  redo: () => {
+    const entry = historyFuture.pop()
+    if (!entry) return
+    const { trips, activeTripId } = get()
+    historyPast.push({ trips, activeTripId })
+    isTimeTravel = true
+    set({ ...persistTrips(entry.trips, entry.activeTripId) })
+    isTimeTravel = false
+  },
+
   setPointType: (tripId, routeId, pointType) => {
     const { trips, activeTripId } = get()
     const updatedTrips = updateActiveTrip(trips, tripId, (trip) => {
@@ -1018,5 +1192,12 @@ export const useTripStore = create<TripStore>((set, get) => ({
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },
 }))
+
+useTripStore.subscribe((state, previousState) => {
+  if (isTimeTravel || state.trips === previousState.trips) return
+  historyPast.push({ trips: previousState.trips, activeTripId: previousState.activeTripId })
+  if (historyPast.length > HISTORY_LIMIT) historyPast.shift()
+  historyFuture.length = 0
+})
 
 export type { TripDraft }

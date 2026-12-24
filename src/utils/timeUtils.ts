@@ -451,7 +451,26 @@ function recalculateForwardRoute(route: Route, isLast = false): void {
       setRouteDateTime(route, 'end', departure)
     }
   }
+  if (route.isOvernight && !route.fixedField.includes('departure')) {
+    const start = getRouteStart(route)
+    if (start) setRouteDateTime(route, 'end', nextMorningAfter(start))
+  }
   syncWaitMinutes(route)
+}
+
+const OVERNIGHT_DEPARTURE_HOUR = 9
+
+function nextMorningAfter(date: Date): Date {
+  const next = new Date(date)
+  next.setDate(next.getDate() + 1)
+  next.setHours(OVERNIGHT_DEPARTURE_HOUR, 0, 0, 0)
+  return next
+}
+
+function morningOfDay(date: Date): Date {
+  const morning = new Date(date)
+  morning.setHours(OVERNIGHT_DEPARTURE_HOUR, 0, 0, 0)
+  return morning
 }
 
 export function cascadeRecalculate(routes: Route[], changedIndex: number): Route[] {
@@ -506,6 +525,10 @@ function recalculateBackwardRoute(updated: Route[], index: number): void {
     departure = snapToSchedule(route, latestReady, 'backward')
     setRouteDateTime(route, 'end', departure)
     route.fixedField = route.fixedField.filter((field) => field !== 'travelDuration')
+  }
+  if (route.isOvernight && !route.fixedField.includes('departure') && nextArrival) {
+    departure = morningOfDay(nextArrival)
+    setRouteDateTime(route, 'end', departure)
   }
 
   if (departure) {

@@ -237,6 +237,44 @@ export function exportTripToCalendar(trip: Trip): void {
   downloadFile(`${safeTitle}.ics`, buildTripIcs(trip), 'text/calendar;charset=utf-8')
 }
 
+export function buildTripStandaloneHtml(trip: Trip): string {
+  const summary = getTripSummary(trip)
+  const rows = (trip.routes || []).map((route) => `
+    <tr>
+      <td class="t">${route.dates.startTime || '--:--'}</td>
+      <td>${escapeHtml(route.destination.name || 'Точка')}</td>
+      <td class="t">${route.dates.endTime || '--:--'}</td>
+      <td>${route.cost > 0 ? `${route.cost} ${escapeHtml(trip.currency || '₽')}` : '—'}</td>
+    </tr>`).join('')
+  return `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(getTripDisplayTitle(trip))}</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#101216;color:#F4F5F7;max-width:640px;margin:0 auto;padding:24px}
+h1{font-size:22px}p.sub{color:#9AA0AA}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}
+td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.1)}
+td.t{font-variant-numeric:tabular-nums;white-space:nowrap;color:#5B8CFF}
+.meta{margin-top:16px;color:#34D399;font-size:14px}
+</style>
+</head>
+<body>
+<h1>${escapeHtml(getTripDisplayTitle(trip))}</h1>
+<p class="sub">${escapeHtml(summary.origin)} → ${escapeHtml(summary.destination)} · выход ${summary.leaveTime || '--:--'} · событие ${summary.endTime || '--:--'}</p>
+<table>${rows}</table>
+<p class="meta">Собрано в Travel Planir</p>
+</body>
+</html>`
+}
+
+export function exportTripToStandaloneHtml(trip: Trip): void {
+  const safeTitle = getTripDisplayTitle(trip).replace(/[^\wа-яё-]+/gi, '_').slice(0, 50) || 'trip'
+  downloadFile(`${safeTitle}.html`, buildTripStandaloneHtml(trip), 'text/html;charset=utf-8')
+}
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')

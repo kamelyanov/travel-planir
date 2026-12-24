@@ -35,7 +35,7 @@ function TransitionEdgeComponent({
   })
 
   if (!data) return null
-  const { fromRoute, toRoute, legRoute, isLive, isInsertionTarget, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole } = data
+  const { fromRoute, toRoute, legRoute, isLive, isInsertionTarget, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole, onInsertBetween, onCycleTransport } = data
   const leg = legRoute || fromRoute
   const transport = TRANSPORT_TYPES[leg.transportType || 'walking'] || TRANSPORT_TYPES.walking
   const duration = getTravelDurationMinutes(leg)
@@ -114,8 +114,22 @@ function TransitionEdgeComponent({
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             pointerEvents: 'all',
           }}
-          className="nodrag nopan"
+          className="nodrag nopan group/edge"
         >
+          {onInsertBetween && !isInsertionTarget && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onInsertBetween()
+              }}
+              className="absolute left-1/2 -translate-x-1/2 -top-4 hidden [@media(hover:hover)]:group-hover/edge:flex items-center justify-center w-6 h-6 rounded-full border border-accent/60 bg-accent text-white shadow-accent-glow transition-transform hover:scale-110"
+              title="Добавить точку между"
+              aria-label="Добавить точку между этими карточками"
+            >
+              <Plus size={13} strokeWidth={2.5} />
+            </button>
+          )}
           <button
             type="button"
             onClick={(event) => {
@@ -133,7 +147,29 @@ function TransitionEdgeComponent({
               </>
             ) : (
               <>
-                <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
+                {onCycleTransport ? (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onCycleTransport()
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.stopPropagation()
+                        onCycleTransport()
+                      }
+                    }}
+                    className="rounded-full hover:bg-white/10 transition-colors cursor-pointer -ml-0.5 mr-0.5 px-0.5 py-0.5"
+                    title="Сменить транспорт"
+                    aria-label="Сменить транспорт"
+                  >
+                    <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
+                  </span>
+                ) : (
+                  <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
+                )}
                 <span className="tnum">{formatDuration(duration)}</span>
                 {wait > 0 && (
                   <span className="tnum text-amber-300">· ждать {wait} мин</span>

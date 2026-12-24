@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { format, parse } from 'date-fns'
+import { format, parse, differenceInCalendarDays } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
   AlarmClock,
@@ -10,7 +10,12 @@ import {
   Coffee,
   Copy,
   Printer,
+  Radio,
   RefreshCw,
+  Send,
+  Share2,
+  FileCode2,
+  TrainFront,
   Sparkles,
   TriangleAlert,
   Unlink,
@@ -20,9 +25,17 @@ import {
 import { useTripStore } from '../../store/useTripStore'
 import { useNow } from '../../hooks/useNow'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
-import { copyTripSummary, exportTripToCalendar, printTripSummary } from '../../lib/exportUtils'
+import { copyTripSummary, exportTripToCalendar, exportTripToStandaloneHtml, printTripSummary } from '../../lib/exportUtils'
+import { copyShareMessage } from '../../lib/shareMessage'
+import { getScheduleApiKey, setScheduleApiKey } from '../../lib/yandexSchedule'
 import { scrollToCheckpoint } from '../../lib/scrollTo'
 import { getConflictSuggestions } from '../../lib/conflictSuggestions'
+import { getTripAchievements, getTripReadiness } from '../../lib/tripReadiness'
+import { shareTripImage } from '../../lib/shareCard'
+import { weatherEmoji } from '../../lib/weather'
+import { useTripWeather } from '../../hooks/useTripWeather'
+import { useModalStore } from '../../store/useModalStore'
+import { ReadinessRing } from './ReadinessRing'
 import {
   formatDuration,
   getRouteFeasibility,
@@ -31,7 +44,7 @@ import {
   getTripSummary,
   hasEventTimeError,
 } from '../../utils/timeUtils'
-import type { Trip } from '../../types'
+import { COST_CATEGORY_LABELS, type CostCategory, type Trip } from '../../types'
 import { AlternativesList } from './AlternativesList'
 
 const CURRENCIES = ['₽', '$', '€', '₸', '¥']
@@ -46,22 +59,51 @@ interface TripSummaryPanelProps {
   trip: Trip
   conflictsCount: number
   onClose: () => void
+  onOpenLive?: () => void
 }
 
-export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryPanelProps) {
+export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: TripSummaryPanelProps) {
   const [copied, setCopied] = useState(false)
   const [showShift, setShowShift] = useState(false)
+  const [showIcsPreview, setShowIcsPreview] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [scheduleKey, setScheduleKey] = useState(() => getScheduleApiKey())
   const [showConflictOptions, setShowConflictOptions] = useState(false)
   const [dismissedDemoHint, setDismissedDemoHint] = useState(false)
   const reserved = useMemo(() => trip.id, [trip.id])
 
   const { updateRoute, recalculateTrip, shiftTrip, updateTripCurrency } = useTripStore()
+  const lastSavedAt = useTripStore((state) => state.lastSavedAt)
+  const showToast = useModalStore((state) => state.showToast)
   const now = useNow()
+  const weather = useTripWeather(trip)
+
+  const readiness = getTripReadiness(trip)
+  const achievements = getTripAchievements(trip)
+  const firstDateStr = trip.routes?.[0]?.dates?.startDate
+  const daysUntilDeparture = firstDateStr
+    ? differenceInCalendarDays(parse(firstDateStr, 'yyyy-MM-dd', new Date()), now)
+    : null
+  const lastSavedToday = lastSavedAt !== null && now.getTime() - lastSavedAt < 24 * 60 * 60 * 1000
+
+  const handleShareMessage = async () => {
+    const ok = await copyShareMessage(trip, now)
+    showToast(ok ? 'Сообщение скопировано — отправьте его в мессенджере' : 'Не удалось скопировать сообщение')
+  }
 
   const summary = getTripSummary(trip)
   const direction = trip.calcDirection || 'forward'
   const isBackward = direction === 'backward'
-  const routes = trip.routes || []
+  const routes = useMemo(() => trip.routes || [], [trip.routes])
+  const costByCategory = useMemo(() => {
+    const totals = new Map<CostCategory, number>()
+    routes.forEach((route) => {
+      if (!route.cost) return
+      const category = route.costCategory || 'transport'
+      totals.set(category, (totals.get(category) || 0) + route.cost)
+    })
+    return [...totals.entries()].filter(([, total]) => total > 0)
+  }, [routes])
   const detachedRoutes = trip.detachedRoutes || []
   const hasPreparation = summary.startTime !== summary.leaveTime
   const hasManualEdits = routes.some((route) => route.fixedField?.length > 0 || route.isLocked)
@@ -131,6 +173,76 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+        <div className="rounded-inner border border-line bg-white/[0.03] px-3 py-3">
+          <div className="flex items-center gap-3">
+            <ReadinessRing percent={readiness.percent} />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-ink">
+                {readiness.percent >= 100 ? 'Поездка собрана полностью' : 'Собранность поездки'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-ink-muted leading-relaxed">
+                {daysUntilDeparture !== null && daysUntilDeparture > 0 && (
+                  <>До выхода: {daysUntilDeparture === 1 ? 'завтра' : `через ${daysUntilDeparture} дн`} · </>
+                )}
+                {daysUntilDeparture === 0 && <>Выход сегодня · </>}
+                {readiness.checklistTotal > 0 && <>сборы {readiness.checklistDone}/{readiness.checklistTotal}</>}
+              </div>
+              {weather && (
+                <div className="mt-0.5 text-[11px] text-ink-muted">
+                  {weatherEmoji(weather.code)} В {weather.city}: {weather.tempMin}°…{weather.tempMax}° в день поездки
+                </div>
+              )}
+              {readiness.percent < 100 && lastSavedToday && lastSavedAt && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline underline-offset-2"
+                >
+                  Продолжим? В прошлый раз редактировали в {format(new Date(lastSavedAt), 'HH:mm')}
+                </button>
+              )}
+            </div>
+            {onOpenLive && (
+              <button
+                type="button"
+                onClick={onOpenLive}
+                className="flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-blue-100 hover:border-accent transition-colors"
+                title="Открыть живой режим поездки"
+              >
+                <Radio size={12} />
+                Живой режим
+              </button>
+            )}
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {achievements.map((achievement) => (
+              <span
+                key={achievement.id}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-medium ${
+                  achievement.earned
+                    ? 'border-positive/40 bg-positive-soft text-emerald-200'
+                    : 'border-line bg-white/[0.02] text-ink-dim'
+                }`}
+              >
+                <Sparkles size={10} />
+                {achievement.label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {daysUntilDeparture === 1 && now.getHours() >= 18 && readiness.percent < 100 && (
+          <div className="rounded-inner border border-accent/30 bg-accent-soft px-3 py-2.5">
+            <div className="text-[11px] leading-relaxed text-blue-100/90">
+              <strong className="font-semibold text-ink">Вечер накануне.</strong>{' '}
+              Завтра выход в {summary.leaveTime || '--:--'}
+              {readiness.checklistTotal > 0 && readiness.checklistDone < readiness.checklistTotal
+                ? ` · осталось собрать ${readiness.checklistTotal - readiness.checklistDone} ${readiness.checklistTotal - readiness.checklistDone === 1 ? 'пункт' : 'пункта'}. Спокойный вечер и без сюрпризов утром.`
+                : ' · маршрут готов, можно выдохнуть.'}
+            </div>
+          </div>
+        )}
+
         {feasibility.hasConflict && (
           <div className="rounded-inner border border-danger/40 bg-danger-soft px-3 py-2.5" role="alert">
             <div className="flex items-start gap-2 text-xs leading-relaxed text-rose-100">
@@ -187,7 +299,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
               {hasDeadlineConflict ? `К опозданию ведёт: ${suggestions.conflictRouteName}` : `Конфликт: ${suggestions.conflictRouteName}`}
             </button>
             <p className="mt-1 text-[11px] leading-relaxed text-amber-100/80">
-              Опоздание — {formatDuration(suggestions.shortfallMinutes)}.{suggestions.stayFix ? ' Можно исправить одним нажатием:' : ''}
+              Похоже, тут тесновато — не хватает {formatDuration(suggestions.shortfallMinutes)}.{suggestions.stayFix ? ' Хорошая новость: чинится одним нажатием:' : ''}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {suggestions.stayFix && (
@@ -397,6 +509,62 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
           </div>
         )}
 
+        {summary.hasSchedule && (
+          <button
+            type="button"
+            onClick={() => setShowIcsPreview((value) => !value)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
+          >
+            <CalendarPlus size={12} />
+            {showIcsPreview ? 'Скрыть события календаря' : 'Что попадёт в календарь?'}
+          </button>
+        )}
+
+        {showIcsPreview && summary.hasSchedule && (
+          <div className="rounded-inner border border-line bg-white/[0.03] px-3 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-dim mb-1.5">
+              События .ics
+            </div>
+            <ul className="space-y-1">
+              {routes.map((route) => (
+                <li key={route.id} className="flex items-center gap-2 text-[11px] text-ink-muted min-w-0">
+                  <span className="tnum flex-shrink-0">{route.dates.startTime || '--:--'}</span>
+                  <span className="truncate">{route.destination.name || 'Точка'}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[10px] text-ink-dim">С напоминаниями о сборах и выходе. Файл откроется в любом календаре.</p>
+          </div>
+        )}
+
+        <div className="rounded-inner border border-line bg-white/[0.03] px-3 py-2.5">
+          <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-dim">
+            <TrainFront size={11} />
+            Расписания (Яндекс)
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={scheduleKey}
+              onChange={(e) => setScheduleKey(e.target.value)}
+              placeholder="API-ключ rasp.yandex.ru"
+              className="ozon-input flex-1 py-1.5 text-xs"
+              aria-label="API-ключ Яндекс.Расписаний"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setScheduleApiKey(scheduleKey)
+                showToast(scheduleKey.trim() ? 'Ключ сохранён — рейсы появятся в переездах' : 'Ключ очищен — вернёмся к интервалам')
+              }}
+              className="ozon-btn-secondary text-xs px-3 py-1.5"
+            >
+              Сохранить
+            </button>
+          </div>
+          <p className="mt-1 text-[10px] text-ink-dim">Ключ хранится только на этом устройстве. Без него переезды считаются по интервалу отправлений.</p>
+        </div>
+
         {isDemoTrip && !dismissedDemoHint && (
           <div className="rounded-inner border border-accent/25 bg-accent-soft px-3 py-2.5">
             <div className="flex items-start gap-2">
@@ -443,6 +611,13 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
                 </select>
               </>
             )}
+            {summary.totalCost > 0 && costByCategory.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-ink-dim tnum">
+                {costByCategory.map(([category, total]) => (
+                  <span key={category}>{COST_CATEGORY_LABELS[category]}: {total}</span>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -456,6 +631,21 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
           </button>
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={async () => {
+              setSharing(true)
+              const ok = await shareTripImage(trip)
+              setSharing(false)
+              if (!ok) showToast('Не получилось построить карточку — попробуйте ещё раз')
+            }}
+            disabled={sharing}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
+            title="Красивая карточка маршрута — отправить другу"
+          >
+            <Share2 size={12} />
+            {sharing ? 'Строим…' : 'Поделиться'}
+          </button>
           <button
             type="button"
             onClick={handleCopy}
@@ -473,6 +663,24 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose }: TripSummaryP
           >
             <Printer size={12} />
             Печать / PDF
+          </button>
+          <button
+            type="button"
+            onClick={handleShareMessage}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
+            title="Скопировать текст: «Выезжаю в…, буду в…»"
+          >
+            <Send size={12} />
+            Сообщить другу
+          </button>
+          <button
+            type="button"
+            onClick={() => exportTripToStandaloneHtml(trip)}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
+            title="Один HTML-файл с маршрутом — можно отправить кому угодно"
+          >
+            <FileCode2 size={12} />
+            Страница поездки
           </button>
           {hasManualEdits && !missingEventTime && (
             <button
