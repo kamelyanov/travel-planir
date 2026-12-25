@@ -42,7 +42,8 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const [isDragging, setIsDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const pressTimerRef = useRef<number | null>(null)
-  const pressOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const pressOriginRef = useRef<{ x: number; y: number; pointerId: number } | null>(null)
+  const dragHandleRef = useRef<HTMLHeadingElement>(null)
   const isDraggingRef = useRef(false)
   const mobileDragMovedRef = useRef(false)
   const swipeOriginRef = useRef<{ x: number; y: number; time: number } | null>(null)
@@ -105,15 +106,31 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
 
   const beginMobileDrag = () => {
     const origin = pressOriginRef.current
-     if (!origin) return
+    if (!origin) return
     pressTimerRef.current = null
     setIsPressing(false)
     isDraggingRef.current = true
     mobileDragMovedRef.current = false
     setIsDragging(true)
+    try {
+      dragHandleRef.current?.setPointerCapture(origin.pointerId)
+    } catch {
+      // pointer may already be released; move handlers still work without capture
+    }
     onMobileDragStart?.(route.id)
     navigator.vibrate?.(18)
   }
+
+  useEffect(() => {
+    if (!isMobile) return
+    const el = dragHandleRef.current
+    if (!el) return
+    const preventScrollWhileDragging = (event: TouchEvent) => {
+      if (isDraggingRef.current) event.preventDefault()
+    }
+    el.addEventListener('touchmove', preventScrollWhileDragging, { passive: false })
+    return () => el.removeEventListener('touchmove', preventScrollWhileDragging)
+  }, [isMobile])
 
   const isStart = !isDetached && route.pointType === POINT_TYPES.start
   const isFinish = !isDetached && route.pointType === POINT_TYPES.finish
@@ -290,6 +307,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
             />
           ) : (
             <h3
+              ref={dragHandleRef}
               className={`checkpoint-drag-handle text-[15px] font-medium text-ink truncate select-none transition-[color,transform] ${
                 isMobile ? `${isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
               }`}
@@ -300,8 +318,8 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               }}
               onPointerDown={(event) => {
                 if (!isMobile || event.button !== 0) return
-                event.currentTarget.setPointerCapture(event.pointerId)
-                pressOriginRef.current = { x: event.clientX, y: event.clientY }
+                event.stopPropagation()
+                pressOriginRef.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
                 setIsPressing(true)
                 pressTimerRef.current = window.setTimeout(beginMobileDrag, MOBILE_LONG_PRESS_MS)
               }}
