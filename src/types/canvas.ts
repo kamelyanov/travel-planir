@@ -20,7 +20,9 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   isAlternative?: boolean
   isDetached?: boolean
   isMobile?: boolean
-  onMobileDragReady?: (routeId: string, ready: boolean) => void
+  onMobileDragStart?: (routeId: string) => void
+  onMobileDragMove?: (routeId: string, deltaX: number, deltaY: number) => void
+  onMobileDragEnd?: (routeId: string, moved: boolean) => void
   onToggleLock: (routeId: string) => void
   onRename: (routeId: string, name: string) => void
   onDelete?: (routeId: string) => void

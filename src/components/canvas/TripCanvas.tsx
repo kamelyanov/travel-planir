@@ -31,6 +31,7 @@ import {
   NODE_WIDTH,
   SNAP_GRID,
   findDropInsertion,
+  getMobileDragPosition,
   resolveAlternativePositions,
   resolveDetachedPositions,
   resolveMobileRoutePositions,
@@ -100,7 +101,6 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const isMobile = useMediaQuery('(max-width: 767px)')
   const [livePositions, setLivePositions] = useState<Record<string, CanvasPosition>>({})
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [mobileDragId, setMobileDragId] = useState<string | null>(null)
   const [showMinimap, setShowMinimap] = useState(false)
   const [multiIds, setMultiIds] = useState<string[]>([])
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'route' | 'edge'; id: string } | null>(null)
@@ -128,8 +128,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const showToast = useModalStore((state) => state.showToast)
   const showConfirm = useModalStore((state) => state.showConfirm)
 
-  const { setCenter, fitView, screenToFlowPosition } = useReactFlow()
+  const { setCenter, fitView, screenToFlowPosition, getViewport } = useReactFlow()
   const fitPadding = useMemo(() => paddingFor(sidePanelOpen), [sidePanelOpen])
+  const mobileDragRef = useRef<{ id: string; position: CanvasPosition } | null>(null)
+  const mobileClickSuppressRef = useRef(false)
 
   const insertion = useRouteInsertion(trip, useCallback((routeId: string) => {
     onSelectionChange({ kind: 'route', id: routeId })
@@ -137,14 +139,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
 
   useEffect(() => {
     setLivePositions({})
-    setMobileDragId(null)
+    mobileDragRef.current = null
     setMultiIds([])
     setContextMenu(null)
   }, [trip.id])
-
-  const handleMobileDragReady = useCallback((routeId: string, ready: boolean) => {
-    setMobileDragId(ready ? routeId : null)
-  }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -212,6 +210,97 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
       : resolveRoutePositions(routes, trip.layout, livePositions),
     [routes, trip.layout, livePositions, isMobile]
   )
+  const positionsRef = useRef(positions)
+  positionsRef.current = positions
+  const livePositionsRef = useRef(livePositions)
+  livePositionsRef.current = livePositions
+
+  const mainEdgeDescriptors = useMemo(
+    () => routes.slice(0, -1).map((route, index) => ({
+      id: getEdgeId(route.id, routes[index + 1].id),
+      source: route.id,
+      target: routes[index + 1].id,
+    })),
+    [routes]
+  )
+
+  const getCheckpointNodeWidth = useCallback(() => (
+    isMobile ? Math.min(NODE_WIDTH, Math.max(0, window.innerWidth - 32)) : NODE_WIDTH
+  ), [isMobile])
+
+  const getNodeDropInsertion = useCallback((
+    routeId: string,
+    position: CanvasPosition,
+    nodeWidth = getCheckpointNodeWidth()
+  ) => findDropInsertion(
+    routeId,
+    { x: position.x + nodeWidth / 2, y: position.y + NODE_HEIGHT / 2 },
+    mainEdgeDescriptors,
+    positionsRef.current,
+    64,
+    isMobile,
+    nodeWidth
+  ), [getCheckpointNodeWidth, mainEdgeDescriptors, isMobile])
+
+  const finishNodeDrag = useCallback((routeId: string, position: CanvasPosition, moved: boolean) => {
+    const insertion = getNodeDropInsertion(routeId, position)
+    const snapped = snapPosition(position)
+    mobileDragRef.current = null
+    mobileClickSuppressRef.current = isMobile && moved
+    setDropTargetId(null)
+    setLivePositions((previous) => {
+      const next = { ...previous }
+      delete next[routeId]
+      return next
+    })
+    if (insertion) {
+      insertRouteOnEdge(trip.id, routeId, insertion.sourceId, insertion.targetId, snapped)
+      onSelectionChange({ kind: 'route', id: routeId })
+      showToast('Точка встроена в маршрут · время пересчитано')
+      return
+    }
+    if (isMobile) return
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((route) => route.id === routeId)
+    )
+    if (ownerAlternative) {
+      updateAlternativeLayout(trip.id, ownerAlternative.id, routeId, snapped)
+    } else {
+      updateTripLayout(trip.id, routeId, snapped)
+    }
+  }, [
+    getNodeDropInsertion,
+    insertRouteOnEdge,
+    isMobile,
+    onSelectionChange,
+    showToast,
+    trip.alternatives,
+    trip.id,
+    updateAlternativeLayout,
+    updateTripLayout,
+  ])
+
+  const handleMobileDragStart = useCallback((routeId: string) => {
+    const position = positionsRef.current[routeId]
+    if (!position) return
+    mobileDragRef.current = { id: routeId, position }
+  }, [])
+
+  const handleMobileDragMove = useCallback((routeId: string, deltaX: number, deltaY: number) => {
+    const drag = mobileDragRef.current
+    if (!drag || drag.id !== routeId) return
+    const zoom = getViewport().zoom || 1
+    const position = snapPosition(getMobileDragPosition(drag.position, deltaX, deltaY, zoom))
+    setLivePositions((previous) => ({ ...previous, [routeId]: position }))
+    setDropTargetId(getNodeDropInsertion(routeId, position)?.edgeId ?? null)
+  }, [getNodeDropInsertion, getViewport])
+
+  const handleMobileDragEnd = useCallback((routeId: string, moved: boolean) => {
+    const drag = mobileDragRef.current
+    if (!drag || drag.id !== routeId) return
+    const position = livePositionsRef.current[routeId] || drag.position
+    finishNodeDrag(routeId, snapPosition(position), moved)
+  }, [finishNodeDrag])
 
   const insertOnEdge = useCallback((sourceId: string, targetId: string) => {
     const from = positions[sourceId]
@@ -285,15 +374,6 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     showToast(`Пребывание урезано до ${formatDuration(Math.max(0, maxStay))} — время сходится`, { label: 'Отменить', onClick: undo }, 6000)
   }, [routes, insights, trip.id, updateRoute, showToast, undo])
 
-  const mainEdgeDescriptors = useMemo(
-    () => routes.slice(0, -1).map((route, index) => ({
-      id: getEdgeId(route.id, routes[index + 1].id),
-      source: route.id,
-      target: routes[index + 1].id,
-    })),
-    [routes]
-  )
-
   const alternativeRoutesCount = resolvedAlternatives.reduce((count, resolved) => count + resolved.routes.length, 0)
   const detachedPositions = useMemo(
     () => isMobile
@@ -334,8 +414,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         type: 'checkpoint',
         position: positions[route.id],
         selected: isSelected,
-        draggable: !isMobile || mobileDragId === route.id,
-        dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
+        draggable: !isMobile,
         connectable: true,
         zIndex: isSelected ? 10 : 1,
         data: {
@@ -348,7 +427,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           isActive,
           direction,
           isMobile,
-          onMobileDragReady: handleMobileDragReady,
+          onMobileDragStart: handleMobileDragStart,
+          onMobileDragMove: handleMobileDragMove,
+          onMobileDragEnd: handleMobileDragEnd,
           timingInsight: insights[index] ?? null,
           onToggleLock,
           onRename,
@@ -378,8 +459,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           type: 'checkpoint',
           position: altLayout[route.id] || { x: 96, y: 600 },
           selected: isSelected,
-          draggable: !isMobile || mobileDragId === route.id,
-          dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
+          draggable: !isMobile,
           connectable: true,
           zIndex: isSelected ? 10 : 1,
           data: {
@@ -392,7 +472,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             isActive: false,
             direction,
             isMobile,
-            onMobileDragReady: handleMobileDragReady,
+            onMobileDragStart: handleMobileDragStart,
+            onMobileDragMove: handleMobileDragMove,
+            onMobileDragEnd: handleMobileDragEnd,
             timingInsight: altInsights[chainIndex] ?? null,
             alternativeId: resolved.alternative.id,
             alternativeName: resolved.alternative.name,
@@ -422,8 +504,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         type: 'checkpoint',
         position: detachedPositions[route.id] || { x: 96, y: 720 },
         selected: isSelected,
-        draggable: !isMobile || mobileDragId === route.id,
-        dragHandle: isMobile ? '.checkpoint-drag-handle' : undefined,
+        draggable: !isMobile,
         connectable: true,
         zIndex: isSelected ? 10 : 1,
         data: {
@@ -436,7 +517,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           isActive: false,
           direction,
           isMobile,
-          onMobileDragReady: handleMobileDragReady,
+          onMobileDragStart: handleMobileDragStart,
+          onMobileDragMove: handleMobileDragMove,
+          onMobileDragEnd: handleMobileDragEnd,
           timingInsight: null,
           isDetached: true,
           onToggleLock,
@@ -464,8 +547,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     direction,
     now,
     isMobile,
-    mobileDragId,
-    handleMobileDragReady,
+    handleMobileDragStart,
+    handleMobileDragMove,
+    handleMobileDragEnd,
     onToggleLock,
     onRename,
     handleDeleteRoute,
@@ -640,61 +724,23 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
       alternative.routes.some((route) => route.id === node.id)
     )
     if (isAlternative) return null
-    const nodeWidth = node.measured?.width || NODE_WIDTH
-    return findDropInsertion(
-      node.id,
-      { x: node.position.x + nodeWidth / 2, y: node.position.y + NODE_HEIGHT / 2 },
-      mainEdgeDescriptors,
-      positions,
-      64,
-      isMobile,
-      nodeWidth
-    )
-  }, [trip.alternatives, mainEdgeDescriptors, positions, isMobile])
+    const nodeWidth = node.measured?.width || getCheckpointNodeWidth()
+    return getNodeDropInsertion(node.id, node.position, nodeWidth)
+  }, [trip.alternatives, getCheckpointNodeWidth, getNodeDropInsertion])
 
   const handleNodeDrag: OnNodeDrag<CheckpointNodeType> = useCallback((_event, node) => {
     setDropTargetId(getDropInsertion(node)?.edgeId ?? null)
   }, [getDropInsertion])
 
   const handleNodeDragStop: OnNodeDrag<CheckpointNodeType> = useCallback((_event, node) => {
-    const insertion = getDropInsertion(node)
-    const snapped = isMobile ? (trip.layout?.[node.id] || snapPosition(node.position)) : snapPosition(node.position)
-    setMobileDragId(null)
-    setDropTargetId(null)
-    setLivePositions((previous) => {
-      const next = { ...previous }
-      delete next[node.id]
-      return next
-    })
-    if (insertion) {
-      insertRouteOnEdge(trip.id, node.id, insertion.sourceId, insertion.targetId, snapped)
-      onSelectionChange({ kind: 'route', id: node.id })
-      showToast('Точка встроена в маршрут · время пересчитано')
-      return
-    }
-    if (isMobile) return
-    const ownerAlternative = trip.alternatives?.find((alternative) =>
-      alternative.routes.some((route) => route.id === node.id)
-    )
-    if (ownerAlternative) {
-      updateAlternativeLayout(trip.id, ownerAlternative.id, node.id, snapped)
-    } else {
-      updateTripLayout(trip.id, node.id, snapped)
-    }
-  }, [
-    trip.id,
-    trip.alternatives,
-    trip.layout,
-    isMobile,
-    getDropInsertion,
-    insertRouteOnEdge,
-    onSelectionChange,
-    showToast,
-    updateAlternativeLayout,
-    updateTripLayout,
-  ])
+    finishNodeDrag(node.id, node.position, true)
+  }, [finishNodeDrag])
 
   const handleNodeClick: NodeMouseHandler<CheckpointNodeType> = useCallback((event, node) => {
+    if (mobileClickSuppressRef.current) {
+      mobileClickSuppressRef.current = false
+      return
+    }
     if (event.shiftKey) {
       setMultiIds((previous) =>
         previous.includes(node.id)

@@ -103,6 +103,21 @@ export function snapPosition(position: CanvasPosition, grid: [number, number] = 
 }
 
 export const MOBILE_VERTICAL_GAP = 64
+export const MOBILE_LONG_PRESS_MS = 380
+export const MOBILE_LONG_PRESS_CANCEL_DISTANCE = 9
+
+/** Converts a screen-space pointer delta into flow coordinates for a mobile long-press drag. */
+export function getMobileDragPosition(
+  origin: CanvasPosition,
+  deltaX: number,
+  deltaY: number,
+  zoom: number
+): CanvasPosition {
+  return {
+    x: origin.x + deltaX / zoom,
+    y: origin.y + deltaY / zoom,
+  }
+}
 
 export function resolveMobileRoutePositions(
   routes: Route[],

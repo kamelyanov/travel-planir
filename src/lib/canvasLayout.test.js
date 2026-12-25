@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMN_GAP, NODE_HEIGHT, findDropInsertion, getDefaultPosition, resolveMobileRoutePositions, resolveRoutePositions, snapPosition } from './canvasLayout'
+import { COLUMN_GAP, MOBILE_LONG_PRESS_CANCEL_DISTANCE, MOBILE_LONG_PRESS_MS, NODE_HEIGHT, findDropInsertion, getDefaultPosition, getMobileDragPosition, resolveMobileRoutePositions, resolveRoutePositions, snapPosition } from './canvasLayout'
 
 describe('canvasLayout', () => {
   const routes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
@@ -54,5 +54,11 @@ describe('canvasLayout', () => {
       sourceId: 'a',
       targetId: 'b',
     })
+  })
+
+  it('keeps mobile long-press drag movement aligned with the shared gesture contract', () => {
+    expect(MOBILE_LONG_PRESS_MS).toBe(380)
+    expect(MOBILE_LONG_PRESS_CANCEL_DISTANCE).toBe(9)
+    expect(getMobileDragPosition({ x: 16, y: 96 }, 48, -24, 1.5)).toEqual({ x: 48, y: 80 })
   })
 })

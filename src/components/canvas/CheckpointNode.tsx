@@ -3,7 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { ChevronRight, Flag, Lock, Play, StickyNote, Trash2, TriangleAlert, Unlink, Unlock } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
-import { NODE_WIDTH } from '../../lib/canvasLayout'
+import { MOBILE_LONG_PRESS_CANCEL_DISTANCE, MOBILE_LONG_PRESS_MS, NODE_WIDTH } from '../../lib/canvasLayout'
 import type { CheckpointNodeType } from '../../types/canvas'
 import {
   formatDuration,
@@ -25,7 +25,9 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     alternativeName,
     isDetached,
     isMobile,
-    onMobileDragReady,
+    onMobileDragStart,
+    onMobileDragMove,
+    onMobileDragEnd,
     onToggleLock,
     onRename,
     onDelete,
@@ -37,9 +39,12 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState(route.destination.name || '')
   const [isPressing, setIsPressing] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const pressTimerRef = useRef<number | null>(null)
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const isDraggingRef = useRef(false)
+  const mobileDragMovedRef = useRef(false)
   const swipeOriginRef = useRef<{ x: number; y: number; time: number } | null>(null)
 
   const handleTouchStart = (event: React.TouchEvent) => {
@@ -82,12 +87,32 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current)
   }, [])
 
+  const finishMobileDrag = (moved = mobileDragMovedRef.current) => {
+    if (!isDraggingRef.current) return
+    isDraggingRef.current = false
+    setIsDragging(false)
+    onMobileDragEnd?.(route.id, moved)
+  }
+
   const cancelLongPress = () => {
     if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current)
     pressTimerRef.current = null
-    pressOriginRef.current = null
     setIsPressing(false)
-    if (isMobile) onMobileDragReady?.(route.id, false)
+    finishMobileDrag()
+    pressOriginRef.current = null
+    mobileDragMovedRef.current = false
+  }
+
+  const beginMobileDrag = () => {
+    const origin = pressOriginRef.current
+     if (!origin) return
+    pressTimerRef.current = null
+    setIsPressing(false)
+    isDraggingRef.current = true
+    mobileDragMovedRef.current = false
+    setIsDragging(true)
+    onMobileDragStart?.(route.id)
+    navigator.vibrate?.(18)
   }
 
   const isStart = !isDetached && route.pointType === POINT_TYPES.start
@@ -266,7 +291,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           ) : (
             <h3
               className={`checkpoint-drag-handle text-[15px] font-medium text-ink truncate select-none transition-[color,transform] ${
-                isMobile ? `touch-pan-y cursor-grab py-0.5 ${isPressing ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
+                isMobile ? `${isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
               }`}
               onDoubleClick={(e) => {
                 if (isMobile) return
@@ -278,17 +303,19 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                 event.currentTarget.setPointerCapture(event.pointerId)
                 pressOriginRef.current = { x: event.clientX, y: event.clientY }
                 setIsPressing(true)
-                pressTimerRef.current = window.setTimeout(() => {
-                  pressTimerRef.current = null
-                  setIsPressing(false)
-                  onMobileDragReady?.(route.id, true)
-                  navigator.vibrate?.(18)
-                }, 380)
+                pressTimerRef.current = window.setTimeout(beginMobileDrag, MOBILE_LONG_PRESS_MS)
               }}
               onPointerMove={(event) => {
                 const origin = pressOriginRef.current
-                if (!origin || pressTimerRef.current === null) return
-                if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 9) cancelLongPress()
+                 if (!origin) return
+                const movement = Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
+                if (isDraggingRef.current) {
+                  event.preventDefault()
+                  mobileDragMovedRef.current = mobileDragMovedRef.current || movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE
+                  onMobileDragMove?.(route.id, event.clientX - origin.x, event.clientY - origin.y)
+                  return
+                }
+                if (pressTimerRef.current !== null && movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE) cancelLongPress()
               }}
               onPointerUp={cancelLongPress}
               onPointerCancel={cancelLongPress}
