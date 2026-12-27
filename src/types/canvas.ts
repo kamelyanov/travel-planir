@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
-import type { CalcDirection, Route, RouteTimingInsightOrNull } from './index'
+import type { CalcDirection, ChecklistItem, Route, RouteTimingInsightOrNull } from './index'
 
 export type Selection =
   | { kind: 'route'; id: string }
@@ -31,8 +31,9 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   onTrimSelf?: (routeId: string) => void
   onTimeChange?: (routeId: string, field: 'startTime' | 'endTime' | 'eventTime', value: string) => void
   onStayChange?: (routeId: string, minutes: number) => void
-  onDistanceChange?: (routeId: string, km: number | null) => void
   onNotesChange?: (routeId: string, notes: string) => void
+  onAddressChange?: (routeId: string, address: string) => void
+  onChecklistChange?: (routeId: string, checklist: ChecklistItem[]) => void
 }
 
 export type CheckpointNodeType = Node<CheckpointNodeData, 'checkpoint'>

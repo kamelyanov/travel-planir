@@ -1,4 +1,5 @@
 import { format, parse, isValid, addMinutes, differenceInMinutes, startOfDay } from 'date-fns'
+import { ru } from 'date-fns/locale'
 import type {
   CalcDirection,
   FeasibilityResult,
@@ -29,6 +30,22 @@ export function formatDate(dateStr: string): string {
   if (!dateStr) return ''
   const date = new Date(dateStr)
   return isValid(date) ? format(date, 'dd.MM.yyyy') : ''
+}
+
+export function formatShortDate(dateStr: string): string {
+  if (!dateStr) return ''
+  const date = parse(dateStr, 'yyyy-MM-dd', new Date())
+  return isValid(date) ? format(date, 'd MMM', { locale: ru }).replace(/\./g, '') : ''
+}
+
+export function formatTransferTimes(from: Route, to: Route): string {
+  const fromDate = formatShortDate(from.dates.endDate)
+  const toDate = formatShortDate(to.dates.startDate)
+  const fromTime = from.dates.endTime || '--:--'
+  const toTime = to.dates.startTime || '--:--'
+  const left = fromDate ? `${fromDate}, ${fromTime}` : fromTime
+  const right = toDate && toDate !== fromDate ? `${toDate}, ${toTime}` : toTime
+  return `${left} → ${right}`
 }
 
 export function formatDuration(minutes: number | string | null | undefined): string {

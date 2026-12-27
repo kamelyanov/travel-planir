@@ -19,7 +19,7 @@ import { Copy, Lock, Moon, Navigation, Plus, Repeat, Settings2, Trash2, Triangle
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import type { CanvasPosition, Route, RouteUpdates, Trip, TransportType } from '../../types'
+import type { CanvasPosition, ChecklistItem, Route, RouteUpdates, Trip, TransportType } from '../../types'
 import type {
   CheckpointNodeType,
   Selection,
@@ -441,13 +441,22 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     updateCardRoute(routeId, { stayDuration: Math.max(0, Math.round(minutes) || 0) })
   }, [updateCardRoute])
 
-  const handleCardDistanceChange = useCallback((routeId: string, km: number | null) => {
-    updateCardRoute(routeId, { distanceKm: km === null ? undefined : km })
-  }, [updateCardRoute])
-
   const handleCardNotesChange = useCallback((routeId: string, notes: string) => {
     updateCardRoute(routeId, { notes })
   }, [updateCardRoute])
+
+  const handleCardChecklistChange = useCallback((routeId: string, checklist: ChecklistItem[]) => {
+    updateCardRoute(routeId, { checklist })
+  }, [updateCardRoute])
+
+  const handleCardAddressChange = useCallback((routeId: string, address: string) => {
+    const route = routes.find((item) => item.id === routeId)
+      || detachedRoutes.find((item) => item.id === routeId)
+      || trip.alternatives?.find((alternative) =>
+          alternative.routes.some((item) => item.id === routeId)
+        )?.routes.find((item) => item.id === routeId)
+    if (route) updateCardRoute(routeId, { destination: { ...route.destination, address } })
+  }, [routes, detachedRoutes, trip.alternatives, updateCardRoute])
 
   const alternativeRoutesCount = resolvedAlternatives.reduce((count, resolved) => count + resolved.routes.length, 0)
   const detachedPositions = useMemo(
@@ -517,8 +526,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           onTrimSelf: handleTrimSelf,
           onTimeChange: handleCardTimeChange,
           onStayChange: handleCardStayChange,
-          onDistanceChange: handleCardDistanceChange,
           onNotesChange: handleCardNotesChange,
+          onAddressChange: handleCardAddressChange,
+          onChecklistChange: handleCardChecklistChange,
         },
       }
     })
@@ -573,8 +583,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             onTrimSelf: handleTrimSelf,
             onTimeChange: handleCardTimeChange,
             onStayChange: handleCardStayChange,
-            onDistanceChange: handleCardDistanceChange,
             onNotesChange: handleCardNotesChange,
+            onAddressChange: handleCardAddressChange,
+            onChecklistChange: handleCardChecklistChange,
           },
         })
       })
@@ -612,8 +623,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           onTrimSelf: handleTrimSelf,
           onTimeChange: handleCardTimeChange,
           onStayChange: handleCardStayChange,
-          onDistanceChange: handleCardDistanceChange,
           onNotesChange: handleCardNotesChange,
+          onAddressChange: handleCardAddressChange,
+          onChecklistChange: handleCardChecklistChange,
         },
       }
     })
@@ -649,8 +661,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     updateAlternativeRoute,
     handleCardTimeChange,
     handleCardStayChange,
-    handleCardDistanceChange,
     handleCardNotesChange,
+    handleCardAddressChange,
+    handleCardChecklistChange,
   ])
 
   const handleEdgeSelect = useCallback((edgeId: string) => {

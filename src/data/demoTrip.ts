@@ -39,6 +39,10 @@ export const DEMO_TRIP: DemoUseSpec = {
       cost: 50,
       notes: 'Столик у окна бронировать заранее.',
       details: 'Автобус 12 до остановки «Набережная».',
+      checklist: [
+        { id: 'demo-coffee-1', label: 'Попробовать фирменный десерт', done: false },
+        { id: 'demo-coffee-2', label: 'Купить открытки в соседней лавке', done: false },
+      ],
     },
     {
       destination: { name: 'Набережная', address: 'наб. Речная, 30' },
@@ -49,6 +53,10 @@ export const DEMO_TRIP: DemoUseSpec = {
       travelDuration: 10,
       cost: 0,
       notes: 'Фотографии заката — лучшая точка у моста.',
+      checklist: [
+        { id: 'demo-quay-1', label: 'Прогулка до моста', done: true },
+        { id: 'demo-quay-2', label: 'Фото на закате', done: false },
+      ],
     },
     {
       destination: { name: 'Концертный зал', address: 'пл. Событий, 1' },

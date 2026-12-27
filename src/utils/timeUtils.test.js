@@ -286,3 +286,38 @@ describe('free time before an event', () => {
     expect(updated.stayDuration).toBe(0)
   })
 })
+
+describe('formatTransferTimes', () => {
+  it('shows full transfer with dates from the owning routes', async () => {
+    const { formatTransferTimes } = await import('./timeUtils')
+    const makeRoute = (startDate, startTime, endDate, endTime) => ({
+      dates: { startDate, startTime, endDate, endTime },
+    })
+    const from = makeRoute('2026-12-27', '08:00', '2026-12-27', '09:54')
+    const to = makeRoute('2026-12-27', '12:15', '2026-12-27', '13:00')
+
+    expect(formatTransferTimes(from, to)).toBe('27 дек, 09:54 → 12:15')
+  })
+
+  it('repeats the date when the transfer crosses midnight', async () => {
+    const { formatTransferTimes } = await import('./timeUtils')
+    const makeRoute = (startDate, startTime, endDate, endTime) => ({
+      dates: { startDate, startTime, endDate, endTime },
+    })
+    const from = makeRoute('2026-12-27', '22:30', '2026-12-27', '23:10')
+    const to = makeRoute('2026-12-28', '01:40', '2026-12-28', '02:00')
+
+    expect(formatTransferTimes(from, to)).toBe('27 дек, 23:10 → 28 дек, 01:40')
+  })
+
+  it('falls back to bare time when the date is missing', async () => {
+    const { formatTransferTimes } = await import('./timeUtils')
+    const makeRoute = (startDate, startTime, endDate, endTime) => ({
+      dates: { startDate, startTime, endDate, endTime },
+    })
+    const from = makeRoute('', '', '', '09:54')
+    const to = makeRoute('', '12:15', '', '')
+
+    expect(formatTransferTimes(from, to)).toBe('09:54 → 12:15')
+  })
+})

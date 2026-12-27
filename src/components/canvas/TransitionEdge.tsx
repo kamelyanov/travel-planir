@@ -6,6 +6,7 @@ import { TRANSPORT_TYPES } from '../../constants/themes'
 import type { TransitionEdgeType } from '../../types/canvas'
 import {
   formatDuration,
+  formatTransferTimes,
   getHeadwayMinutes,
   getTravelDurationMinutes,
   getWaitMinutes,
@@ -35,7 +36,7 @@ function TransitionEdgeComponent({
   })
 
   if (!data) return null
-  const { fromRoute, toRoute, legRoute, isLive, isInsertionTarget, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole, onInsertBetween, onCycleTransport } = data
+  const { fromRoute, toRoute, legRoute, isLive, isInsertionTarget, currency, onSelect, isAlternative, alternativeName, alternativeEdgeRole, onInsertBetween } = data
   const leg = legRoute || fromRoute
   const transport = TRANSPORT_TYPES[leg.transportType || 'walking'] || TRANSPORT_TYPES.walking
   const duration = getTravelDurationMinutes(leg)
@@ -147,36 +148,10 @@ function TransitionEdgeComponent({
               </>
             ) : (
               <>
-                {onCycleTransport ? (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onCycleTransport()
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.stopPropagation()
-                        onCycleTransport()
-                      }
-                    }}
-                    className="rounded-full hover:bg-white/10 transition-colors cursor-pointer -ml-0.5 mr-0.5 px-0.5 py-0.5"
-                    title="Сменить транспорт"
-                    aria-label="Сменить транспорт"
-                  >
-                    <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
-                  </span>
-                ) : (
-                  <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
-                )}
+                <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
+                <span className="tnum">{formatTransferTimes(fromRoute, toRoute)}</span>
+                <span className="text-ink-dim">·</span>
                 <span className="tnum">{formatDuration(duration)}</span>
-                {wait > 0 && (
-                  <span className="tnum text-amber-300">· ждать {wait} мин</span>
-                )}
-                {wait === 0 && headway > 0 && (
-                  <span className="tnum text-ink-dim">· {headway} мин</span>
-                )}
                 {isFixed && <Lock size={10} className="opacity-70" />}
                 {isAlternative && (
                   <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200">

@@ -55,6 +55,7 @@ export interface Route {
   transportType: TransportType
   isOvernight?: boolean
   costCategory?: CostCategory
+  checklist?: ChecklistItem[]
   creationOrder: number
 }
 

@@ -116,3 +116,14 @@ describe('conflictSuggestions', () => {
     expect(suggestions.anchorShiftMinutes).toBe(-17)
   })
 })
+
+describe('demo trip per-route checklist', () => {
+  it('carries checklist items through demo creation and recalculation', async () => {
+    const { createDemoTrip } = await import('./tripFactory')
+    const trip = createDemoTrip()
+    const withChecklist = trip.routes.filter((route) => route.checklist?.length)
+
+    expect(withChecklist.length).toBeGreaterThan(0)
+    expect(withChecklist[0].checklist[0]).toMatchObject({ label: expect.any(String), done: expect.any(Boolean) })
+  })
+})

@@ -1,13 +1,17 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
-import { ChevronRight, Flag, Lock, Play, Trash2, TriangleAlert, Unlink, Unlock } from 'lucide-react'
+import { Check, ChevronDown, Flag, Lock, Play, Plus, Trash2, TriangleAlert, Unlink, Unlock, X } from 'lucide-react'
+import { nanoid } from 'nanoid'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 import { MOBILE_LONG_PRESS_CANCEL_DISTANCE, MOBILE_LONG_PRESS_MS, NODE_WIDTH } from '../../lib/canvasLayout'
+import type { ChecklistItem } from '../../types'
 import type { CheckpointNodeType } from '../../types/canvas'
+import { Collapsible } from '../ui/Collapsible'
 import { DurationStepper } from '../ui/DurationStepper'
 import {
   formatDuration,
+  formatShortDate,
   getActualArrivalBufferMinutes,
 } from '../../utils/timeUtils'
 
@@ -36,11 +40,14 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     onTrimSelf,
     onTimeChange,
     onStayChange,
-    onDistanceChange,
     onNotesChange,
+    onAddressChange,
+    onChecklistChange,
   } = data
 
   const [isEditingTitle, setIsEditingTitle] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [newChecklistItem, setNewChecklistItem] = useState('')
   const [titleValue, setTitleValue] = useState(route.destination.name || '')
   const [isPressing, setIsPressing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -179,6 +186,9 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
       : isStart ? 'Старт' : isFinish ? 'Финиш' : isFirst ? 'Первая точка' : isLast ? 'Последняя точка' : 'Остановка'
   const title = route.destination.name || (isStart ? 'Точка отправления' : isFinish ? 'Пункт назначения' : 'Новая точка')
   const actualBuffer = isFinish ? getActualArrivalBufferMinutes(route) : null
+  const arrivalDateLabel = formatShortDate(route.dates.startDate)
+  const departureDateLabel = formatShortDate(route.dates.endDate || route.dates.startDate)
+  const eventDateLabel = formatShortDate(route.eventDate)
 
   const isLeftFlashing = useFlashOnChange(route.dates.startTime)
   const isRightFlashing = useFlashOnChange(isFinish ? route.eventTime : route.dates.endTime)
@@ -193,6 +203,25 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const conflictShort = timingInsight?.hasConflict && timingInsight.slackMinutes < 0
     ? `Не хватает ${formatDuration(-timingInsight.slackMinutes)}`
     : feasibilityMessage || 'Конфликт времени'
+
+  const checklist = route.checklist || []
+  const checklistDone = checklist.filter((item) => item.done).length
+
+  const toggleChecklistItem = (itemId: string) => {
+    navigator.vibrate?.(8)
+    onChecklistChange?.(route.id, checklist.map((item) => item.id === itemId ? { ...item, done: !item.done } : item))
+  }
+
+  const removeChecklistItem = (itemId: string) => {
+    onChecklistChange?.(route.id, checklist.filter((item) => item.id !== itemId))
+  }
+
+  const addChecklistItem = () => {
+    const label = newChecklistItem.trim()
+    if (!label) return
+    onChecklistChange?.(route.id, [...checklist, { id: nanoid(), label, done: false } satisfies ChecklistItem])
+    setNewChecklistItem('')
+  }
 
   const metaLine = isDetached
     ? 'Перетащите на переезд или соедините порт'
@@ -283,10 +312,10 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               e.stopPropagation()
               onToggleLock(route.id)
             }}
-            className={`nodrag nopan p-1.5 rounded-lg transition-colors flex-shrink-0 ${
+            className={`nodrag nopan p-1.5 rounded-lg transition-all flex-shrink-0 ${
               route.isLocked
                 ? 'text-accent bg-accent-soft'
-                : 'text-ink-dim hover:text-ink hover:bg-white/[0.06]'
+                : `text-ink-dim hover:text-ink hover:bg-white/[0.06] ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`
             }`}
             title={route.isLocked ? 'Снять закрепление времени' : 'Закрепить время'}
             aria-label={route.isLocked ? 'Снять закрепление времени' : 'Закрепить время'}
@@ -358,81 +387,31 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           )}
         </div>
 
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          {isStart ? (
-            <div
-              className={`col-span-2 rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
-              style={{ backgroundColor: 'var(--node-field)' }}
-            >
-              <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
-                {stayDuration > 0 ? 'Сборы · выход' : 'Выход'}
-              </div>
-              <input
-                type="time"
-                value={route.dates.endTime || route.dates.startTime}
-                onChange={(event) => onTimeChange?.(route.id, 'endTime', event.target.value)}
-                className="nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none"
-                aria-label="Время выхода"
-              />
+        {!isStart && (
+          <div
+            className={`mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`}
+            style={{ backgroundColor: 'var(--node-field)' }}
+          >
+            <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+              {`Прибытие${arrivalDateLabel ? ` · ${arrivalDateLabel}` : ''}`}
             </div>
-          ) : (
-            <>
-              <div
-                className={`rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`}
-                style={{ backgroundColor: 'var(--node-field)' }}
-              >
-                <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">Прибытие</div>
-                <input
-                  type="time"
-                  value={route.dates.startTime}
-                  onChange={(event) => onTimeChange?.(route.id, 'startTime', event.target.value)}
-                  className="nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none"
-                  aria-label="Время прибытия"
-                />
-              </div>
-              <div
-                className={`rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
-                style={{ backgroundColor: 'var(--node-field)' }}
-              >
-                <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
-                  {isFinish ? 'Событие' : 'Отправление'}
-                </div>
-                <input
-                  type="time"
-                  value={isFinish ? route.eventTime : route.dates.endTime}
-                  onChange={(event) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', event.target.value)}
-                  className={`nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight focus:outline-none ${isFinish ? 'text-emerald-300' : 'text-ink'}`}
-                  aria-label={isFinish ? 'Время события' : 'Время отправления'}
-                />
-              </div>
-            </>
-          )}
-        </div>
+            <input
+              type="time"
+              value={route.dates.startTime}
+              onChange={(event) => onTimeChange?.(route.id, 'startTime', event.target.value)}
+              className="nodrag nopan bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none text-right"
+              aria-label="Время прибытия"
+            />
+          </div>
+        )}
 
         {!isFinish && (
-          <div className="mt-2 flex items-start gap-2">
-            <div className="nodrag nopan min-w-0 flex-1">
-              <DurationStepper
-                label={isStart ? 'Сборы, мин' : 'Пребывание, мин'}
-                value={stayDuration}
-                onChange={(value) => onStayChange?.(route.id, value)}
-              />
-            </div>
-            {!isDetached && !isLast && (
-              <div className="w-24 flex-shrink-0">
-                <label className="ozon-label">км до след.</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={route.distanceKm ?? ''}
-                  placeholder="—"
-                  onChange={(event) => onDistanceChange?.(route.id, event.target.value === '' ? null : Number(event.target.value))}
-                  className="nodrag nopan ozon-input tnum"
-                  aria-label="Расстояние до следующей точки в километрах"
-                />
-              </div>
-            )}
+          <div className="nodrag nopan mt-2">
+            <DurationStepper
+              label={isStart ? 'Сборы, мин' : 'Пребывание, мин'}
+              value={stayDuration}
+              onChange={(value) => onStayChange?.(route.id, value)}
+            />
           </div>
         )}
 
@@ -446,15 +425,109 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           )}
         </div>
 
-        <div className="mt-2">
-          <textarea
-            value={route.notes || ''}
-            onChange={(event) => onNotesChange?.(route.id, event.target.value)}
-            placeholder="Комментарий: адрес, вход, платформа…"
-            rows={1}
-            className="nodrag nopan w-full resize-none rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
-            style={{ backgroundColor: 'var(--node-field)' }}
-            aria-label="Комментарий к точке"
+        <Collapsible isOpen={isExpanded}>
+          <div className="mt-2 space-y-2">
+            <textarea
+              value={route.notes || ''}
+              onChange={(event) => onNotesChange?.(route.id, event.target.value)}
+              placeholder="Заметки: «В 14:00 футбол», адрес, вход, платформа…"
+              rows={2}
+              className="nodrag nopan w-full resize-none rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+              style={{ backgroundColor: 'var(--node-field)' }}
+              aria-label="Заметки к точке"
+            />
+            <input
+              type="text"
+              value={route.destination.address || ''}
+              onChange={(event) => onAddressChange?.(route.id, event.target.value)}
+              placeholder="Адрес места"
+              className="nodrag nopan w-full rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+              style={{ backgroundColor: 'var(--node-field)' }}
+              aria-label="Адрес места"
+            />
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+                  Что сделать здесь
+                </span>
+                {checklist.length > 0 && (
+                  <span className="text-[10px] text-ink-muted tnum">{checklistDone}/{checklist.length}</span>
+                )}
+              </div>
+              {checklist.length > 0 && (
+                <div className="space-y-0.5 mb-1.5">
+                  {checklist.map((item) => (
+                    <div key={item.id} className="flex items-center gap-2 group/item py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleChecklistItem(item.id)}
+                        className={`nodrag nopan w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors ${
+                          item.done
+                            ? 'bg-accent border-accent text-white'
+                            : 'border-line-strong bg-white/[0.03] hover:border-accent'
+                        }`}
+                        aria-label={item.done ? `Снять отметку: ${item.label}` : `Отметить: ${item.label}`}
+                      >
+                        {item.done && <Check size={10} className="animate-check-pop" />}
+                      </button>
+                      <span className={`flex-1 text-[11px] min-w-0 truncate ${item.done ? 'line-through text-ink-dim' : 'text-ink'}`}>
+                        {item.label}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeChecklistItem(item.id)}
+                        className="nodrag nopan p-0.5 rounded text-ink-dim opacity-0 group-hover/item:opacity-100 focus:opacity-100 hover:text-rose-300 hover:bg-danger-soft transition-all"
+                        aria-label={`Удалить: ${item.label}`}
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newChecklistItem}
+                  onChange={(event) => setNewChecklistItem(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Enter' && addChecklistItem()}
+                  placeholder="Новый пункт: музей, билеты…"
+                  className="nodrag nopan flex-1 min-w-0 rounded-lg border border-line px-2 py-1 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+                  style={{ backgroundColor: 'var(--node-field)' }}
+                  aria-label="Новый пункт чек-листа точки"
+                />
+                <button
+                  type="button"
+                  onClick={addChecklistItem}
+                  disabled={!newChecklistItem.trim()}
+                  className="nodrag nopan rounded-lg border border-line px-1.5 text-ink-dim hover:text-ink hover:border-line-strong transition-colors disabled:opacity-40"
+                  aria-label="Добавить пункт"
+                >
+                  <Plus size={12} />
+                </button>
+              </div>
+            </div>
+            <p className="text-[10px] text-ink-dim">
+              Расширенные настройки — клик по карточке, панель справа.
+            </p>
+          </div>
+        </Collapsible>
+
+        <div
+          className={`mt-2 flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
+          style={{ backgroundColor: 'var(--node-field)' }}
+        >
+          <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+            {isStart
+              ? `${stayDuration > 0 ? 'Сборы · выход' : 'Выход'}${departureDateLabel ? ` · ${departureDateLabel}` : ''}`
+              : `${isFinish ? 'Событие' : 'Отправление'}${isFinish ? (eventDateLabel ? ` · ${eventDateLabel}` : '') : (departureDateLabel ? ` · ${departureDateLabel}` : '')}`}
+          </div>
+          <input
+            type="time"
+            value={isFinish ? route.eventTime : (isStart ? route.dates.endTime || route.dates.startTime : route.dates.endTime)}
+            onChange={(event) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', event.target.value)}
+            className={`nodrag nopan bg-transparent text-lg font-semibold tnum leading-tight focus:outline-none text-right ${isFinish ? 'text-emerald-300' : 'text-ink'}`}
+            aria-label={isFinish ? 'Время события' : isStart ? 'Время выхода' : 'Время отправления'}
           />
         </div>
 
@@ -492,16 +565,30 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         )}
       </div>
 
-      <div className="flex items-center justify-between px-4 py-2 border-t border-line rounded-b-node" style={{ backgroundColor: 'var(--node-footer)' }}>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          setIsExpanded((previous) => !previous)
+        }}
+        className="nodrag nopan flex w-full items-center justify-between px-4 py-2 border-t border-line rounded-b-node transition-colors hover:bg-white/[0.03]"
+        style={{ backgroundColor: 'var(--node-footer)' }}
+        aria-expanded={isExpanded}
+        title={isExpanded ? 'Скрыть заметки и детали' : 'Показать заметки и детали места'}
+      >
         <span className="text-[10px] text-ink-dim">
           {isAlternative
             ? 'Альтернативный путь'
             : isDetached
               ? 'Перетащите на переезд'
-              : isMobile ? 'Редактируется прямо в карточке' : selected ? 'Ещё параметры справа' : 'Клик — параметры справа'}
+              : checklist.length > 0
+                ? `Заметки и детали · ${checklistDone}/${checklist.length}`
+                : (route.notes || route.destination.address)
+                  ? 'Заметки и детали · есть'
+                  : 'Заметки и детали'}
         </span>
-        <ChevronRight size={12} className={`transition-transform ${selected ? 'text-accent translate-x-0.5' : 'text-ink-dim'}`} />
-      </div>
+        <ChevronDown size={12} className={`transition-transform text-ink-dim ${isExpanded ? 'rotate-180 text-accent' : ''}`} />
+      </button>
 
       <Handle
         type="source"
