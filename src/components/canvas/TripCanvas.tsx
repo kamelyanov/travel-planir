@@ -19,7 +19,7 @@ import { Copy, Lock, Moon, Navigation, Plus, Repeat, Settings2, Trash2, Triangle
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import type { CanvasPosition, Route, Trip, TransportType } from '../../types'
+import type { CanvasPosition, Route, RouteUpdates, Trip, TransportType } from '../../types'
 import type {
   CheckpointNodeType,
   Selection,
@@ -108,8 +108,11 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const updateTripLayout = useTripStore((state) => state.updateTripLayout)
   const updateAlternativeLayout = useTripStore((state) => state.updateAlternativeLayout)
   const connectRoutes = useTripStore((state) => state.connectRoutes)
+  const setTripDirection = useTripStore((state) => state.setTripDirection)
   const insertRouteOnEdge = useTripStore((state) => state.insertRouteOnEdge)
   const updateRoute = useTripStore((state) => state.updateRoute)
+  const pinRouteField = useTripStore((state) => state.pinRouteField)
+  const pinAlternativeRouteField = useTripStore((state) => state.pinAlternativeRouteField)
   const toggleRouteLock = useTripStore((state) => state.toggleRouteLock)
   const updateAlternativeRoute = useTripStore((state) => state.updateAlternativeRoute)
   const toggleAlternativeRouteLock = useTripStore((state) => state.toggleAlternativeRouteLock)
@@ -374,6 +377,78 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     showToast(`Пребывание урезано до ${formatDuration(Math.max(0, maxStay))} — время сходится`, { label: 'Отменить', onClick: undo }, 6000)
   }, [routes, insights, trip.id, updateRoute, showToast, undo])
 
+  const updateCardRoute = useCallback((routeId: string, updates: RouteUpdates) => {
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((route) => route.id === routeId)
+    )
+    if (ownerAlternative) {
+      updateAlternativeRoute(trip.id, ownerAlternative.id, routeId, updates)
+    } else {
+      updateRoute(trip.id, routeId, updates)
+    }
+  }, [trip.id, trip.alternatives, updateAlternativeRoute, updateRoute])
+
+  const handleCardTimeChange = useCallback((
+    routeId: string,
+    field: 'startTime' | 'endTime' | 'eventTime',
+    value: string
+  ) => {
+    const ownerAlternative = trip.alternatives?.find((alternative) =>
+      alternative.routes.some((route) => route.id === routeId)
+    )
+    const pinField = field === 'startTime' ? 'arrival' : field === 'endTime' ? 'departure' : null
+    // Direction is derived from where the user enters time: no visible mode switch.
+    // The edited route itself never counts as an anchor for the opposite decision.
+    const isLastMainRoute = !ownerAlternative && routes[routes.length - 1]?.id === routeId
+    const isFirstMainRoute = !ownerAlternative && routes[0]?.id === routeId
+    const otherAnchor = routes.some((item) => item.id !== routeId && (
+      Boolean(item.isLocked)
+      || (item.fixedField || []).some((itemField) => itemField === 'arrival' || itemField === 'departure')
+    ))
+    const finishRoute = routes[routes.length - 1]
+    const finishAnchored = Boolean(finishRoute) && (
+      finishRoute.id === routeId
+        ? Boolean(value) && field !== 'endTime'
+        : Boolean(finishRoute.eventTime)
+          || Boolean(finishRoute.isLocked)
+          || (finishRoute.fixedField || []).includes('arrival')
+    )
+    const switchToBackward = direction === 'forward' && isLastMainRoute && field !== 'endTime' && Boolean(value) && !otherAnchor
+    const switchToForward = direction === 'backward' && isFirstMainRoute && field !== 'eventTime' && Boolean(value) && !finishAnchored
+    if (pinField && value) {
+      if (ownerAlternative) pinAlternativeRouteField(trip.id, ownerAlternative.id, routeId, pinField)
+      else pinRouteField(trip.id, routeId, pinField)
+    }
+    if (field === 'eventTime') {
+      updateCardRoute(routeId, { eventTime: value })
+    } else {
+      const route = routes.find((item) => item.id === routeId)
+        || detachedRoutes.find((item) => item.id === routeId)
+        || ownerAlternative?.routes.find((item) => item.id === routeId)
+      if (route) updateCardRoute(routeId, { dates: { ...route.dates, [field]: value } })
+    }
+    if (pinField && value) showToast('Время закреплено — маршрут пересчитан')
+    if (switchToBackward) {
+      setTripDirection(trip.id, 'backward')
+      showToast('Время считается от финиша')
+    } else if (switchToForward) {
+      setTripDirection(trip.id, 'forward')
+      showToast('Время считается от старта')
+    }
+  }, [direction, trip.id, trip.alternatives, routes, detachedRoutes, pinRouteField, pinAlternativeRouteField, updateCardRoute, showToast, setTripDirection])
+
+  const handleCardStayChange = useCallback((routeId: string, minutes: number) => {
+    updateCardRoute(routeId, { stayDuration: Math.max(0, Math.round(minutes) || 0) })
+  }, [updateCardRoute])
+
+  const handleCardDistanceChange = useCallback((routeId: string, km: number | null) => {
+    updateCardRoute(routeId, { distanceKm: km === null ? undefined : km })
+  }, [updateCardRoute])
+
+  const handleCardNotesChange = useCallback((routeId: string, notes: string) => {
+    updateCardRoute(routeId, { notes })
+  }, [updateCardRoute])
+
   const alternativeRoutesCount = resolvedAlternatives.reduce((count, resolved) => count + resolved.routes.length, 0)
   const detachedPositions = useMemo(
     () => isMobile
@@ -440,6 +515,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           },
           onOpenEditor: openEditor,
           onTrimSelf: handleTrimSelf,
+          onTimeChange: handleCardTimeChange,
+          onStayChange: handleCardStayChange,
+          onDistanceChange: handleCardDistanceChange,
+          onNotesChange: handleCardNotesChange,
         },
       }
     })
@@ -492,6 +571,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             onDelete: handleDeleteRoute,
             onOpenEditor: openEditor,
             onTrimSelf: handleTrimSelf,
+            onTimeChange: handleCardTimeChange,
+            onStayChange: handleCardStayChange,
+            onDistanceChange: handleCardDistanceChange,
+            onNotesChange: handleCardNotesChange,
           },
         })
       })
@@ -527,6 +610,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           onDelete: handleDeleteRoute,
           onOpenEditor: openEditor,
           onTrimSelf: handleTrimSelf,
+          onTimeChange: handleCardTimeChange,
+          onStayChange: handleCardStayChange,
+          onDistanceChange: handleCardDistanceChange,
+          onNotesChange: handleCardNotesChange,
         },
       }
     })
@@ -560,6 +647,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     trip.id,
     toggleAlternativeRouteLock,
     updateAlternativeRoute,
+    handleCardTimeChange,
+    handleCardStayChange,
+    handleCardDistanceChange,
+    handleCardNotesChange,
   ])
 
   const handleEdgeSelect = useCallback((edgeId: string) => {
@@ -1083,6 +1174,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
         nodesConnectable
         nodesDraggable
         elementsSelectable
+        onlyRenderVisibleElements
         defaultEdgeOptions={{ type: 'transition' }}
         className="tp-flow"
       >

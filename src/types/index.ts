@@ -33,6 +33,7 @@ export interface Route {
   destination: RouteDestination
   dates: RouteDates
   travelDuration: number
+  distanceKm?: number
   headwayMinutes: number
   scheduleAnchorTime: string
   waitMinutes: number

@@ -1,14 +1,14 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
-import { ChevronRight, Flag, Lock, Play, StickyNote, Trash2, TriangleAlert, Unlink, Unlock } from 'lucide-react'
+import { ChevronRight, Flag, Lock, Play, Trash2, TriangleAlert, Unlink, Unlock } from 'lucide-react'
 import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 import { MOBILE_LONG_PRESS_CANCEL_DISTANCE, MOBILE_LONG_PRESS_MS, NODE_WIDTH } from '../../lib/canvasLayout'
 import type { CheckpointNodeType } from '../../types/canvas'
+import { DurationStepper } from '../ui/DurationStepper'
 import {
   formatDuration,
   getActualArrivalBufferMinutes,
-  getPreparationTime,
 } from '../../utils/timeUtils'
 
 function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeType>) {
@@ -34,6 +34,10 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     onInsertAfter,
     onOpenEditor,
     onTrimSelf,
+    onTimeChange,
+    onStayChange,
+    onDistanceChange,
+    onNotesChange,
   } = data
 
   const [isEditingTitle, setIsEditingTitle] = useState(false)
@@ -106,7 +110,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
 
   const beginMobileDrag = () => {
     const origin = pressOriginRef.current
-    if (!origin) return
+    if (!origin || isDraggingRef.current) return
     pressTimerRef.current = null
     setIsPressing(false)
     isDraggingRef.current = true
@@ -115,11 +119,14 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     try {
       dragHandleRef.current?.setPointerCapture(origin.pointerId)
     } catch {
-      // pointer may already be released; move handlers still work without capture
+      // pointer may already be released; window-level move handlers still work
     }
-    onMobileDragStart?.(route.id)
+    callbacksRef.current.onMobileDragStart?.(route.id)
     navigator.vibrate?.(18)
   }
+
+  const callbacksRef = useRef({ onMobileDragStart, onMobileDragMove, onMobileDragEnd })
+  callbacksRef.current = { onMobileDragStart, onMobileDragMove, onMobileDragEnd }
 
   useEffect(() => {
     if (!isMobile) return
@@ -131,6 +138,34 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     el.addEventListener('touchmove', preventScrollWhileDragging, { passive: false })
     return () => el.removeEventListener('touchmove', preventScrollWhileDragging)
   }, [isMobile])
+
+  // Track the press/drag gesture at window level: pointermove only fires on the
+  // hit-tested element, so handlers on the small title lose events when the
+  // finger drifts off it, and browser scroll takeover cancels the pointer stream.
+  useEffect(() => {
+    if (!isMobile) return
+    const handleMove = (event: PointerEvent) => {
+      const origin = pressOriginRef.current
+      if (!origin || event.pointerId !== origin.pointerId) return
+      const movement = Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
+      if (isDraggingRef.current) {
+        event.preventDefault()
+        mobileDragMovedRef.current = mobileDragMovedRef.current || movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE
+        callbacksRef.current.onMobileDragMove?.(route.id, event.clientX - origin.x, event.clientY - origin.y)
+        return
+      }
+      if (pressTimerRef.current !== null && movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE) cancelLongPress()
+    }
+    const handleEnd = () => cancelLongPress()
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleEnd)
+    window.addEventListener('pointercancel', handleEnd)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleEnd)
+      window.removeEventListener('pointercancel', handleEnd)
+    }
+  })
 
   const isStart = !isDetached && route.pointType === POINT_TYPES.start
   const isFinish = !isDetached && route.pointType === POINT_TYPES.finish
@@ -145,18 +180,8 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const title = route.destination.name || (isStart ? 'Точка отправления' : isFinish ? 'Пункт назначения' : 'Новая точка')
   const actualBuffer = isFinish ? getActualArrivalBufferMinutes(route) : null
 
-  const leftLabel = isStart ? 'Сборы' : 'Прибытие'
-  const leftValue = isStart
-    ? (stayDuration > 0 ? getPreparationTime(route) || '--:--' : route.dates.endTime || route.dates.startTime || '--:--')
-    : route.dates.startTime || '--:--'
-  const rightLabel = isFinish ? 'Событие' : isStart ? 'Выход' : 'Отправление'
-  const rightValue = isFinish
-    ? route.eventTime || '--:--'
-    : isStart
-      ? route.dates.endTime || route.dates.startTime || '--:--'
-      : route.dates.endTime || '--:--'
-  const isLeftFlashing = useFlashOnChange(leftValue)
-  const isRightFlashing = useFlashOnChange(rightValue)
+  const isLeftFlashing = useFlashOnChange(route.dates.startTime)
+  const isRightFlashing = useFlashOnChange(isFinish ? route.eventTime : route.dates.endTime)
 
   const saveTitle = () => {
     setIsEditingTitle(false)
@@ -309,7 +334,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
             <h3
               ref={dragHandleRef}
               className={`checkpoint-drag-handle text-[15px] font-medium text-ink truncate select-none transition-[color,transform] ${
-                isMobile ? `${isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
+                isMobile ? `${isPressing || isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
               }`}
               onDoubleClick={(e) => {
                 if (isMobile) return
@@ -323,20 +348,6 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                 setIsPressing(true)
                 pressTimerRef.current = window.setTimeout(beginMobileDrag, MOBILE_LONG_PRESS_MS)
               }}
-              onPointerMove={(event) => {
-                const origin = pressOriginRef.current
-                 if (!origin) return
-                const movement = Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
-                if (isDraggingRef.current) {
-                  event.preventDefault()
-                  mobileDragMovedRef.current = mobileDragMovedRef.current || movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE
-                  onMobileDragMove?.(route.id, event.clientX - origin.x, event.clientY - origin.y)
-                  return
-                }
-                if (pressTimerRef.current !== null && movement > MOBILE_LONG_PRESS_CANCEL_DISTANCE) cancelLongPress()
-              }}
-              onPointerUp={cancelLongPress}
-              onPointerCancel={cancelLongPress}
               onContextMenu={(event) => {
                 if (isMobile) event.preventDefault()
               }}
@@ -348,21 +359,84 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         </div>
 
         <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <div className={`rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`} style={{ backgroundColor: 'var(--node-field)' }}>
-            <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">{leftLabel}</div>
-            <div className={`text-lg font-semibold tnum leading-tight ${isStart && stayDuration > 0 ? 'text-ink-muted' : 'text-ink'}`}>
-              {leftValue}
+          {isStart ? (
+            <div
+              className={`col-span-2 rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
+              style={{ backgroundColor: 'var(--node-field)' }}
+            >
+              <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+                {stayDuration > 0 ? 'Сборы · выход' : 'Выход'}
+              </div>
+              <input
+                type="time"
+                value={route.dates.endTime || route.dates.startTime}
+                onChange={(event) => onTimeChange?.(route.id, 'endTime', event.target.value)}
+                className="nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none"
+                aria-label="Время выхода"
+              />
             </div>
-          </div>
-          <div className={`rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`} style={{ backgroundColor: 'var(--node-field)' }}>
-            <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">{rightLabel}</div>
-            <div className={`text-lg font-semibold tnum leading-tight ${isFinish ? 'text-emerald-300' : 'text-ink'}`}>
-              {rightValue}
-            </div>
-          </div>
+          ) : (
+            <>
+              <div
+                className={`rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`}
+                style={{ backgroundColor: 'var(--node-field)' }}
+              >
+                <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">Прибытие</div>
+                <input
+                  type="time"
+                  value={route.dates.startTime}
+                  onChange={(event) => onTimeChange?.(route.id, 'startTime', event.target.value)}
+                  className="nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none"
+                  aria-label="Время прибытия"
+                />
+              </div>
+              <div
+                className={`rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
+                style={{ backgroundColor: 'var(--node-field)' }}
+              >
+                <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+                  {isFinish ? 'Событие' : 'Отправление'}
+                </div>
+                <input
+                  type="time"
+                  value={isFinish ? route.eventTime : route.dates.endTime}
+                  onChange={(event) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', event.target.value)}
+                  className={`nodrag nopan w-full bg-transparent text-lg font-semibold tnum leading-tight focus:outline-none ${isFinish ? 'text-emerald-300' : 'text-ink'}`}
+                  aria-label={isFinish ? 'Время события' : 'Время отправления'}
+                />
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        {!isFinish && (
+          <div className="mt-2 flex items-start gap-2">
+            <div className="nodrag nopan min-w-0 flex-1">
+              <DurationStepper
+                label={isStart ? 'Сборы, мин' : 'Пребывание, мин'}
+                value={stayDuration}
+                onChange={(value) => onStayChange?.(route.id, value)}
+              />
+            </div>
+            {!isDetached && !isLast && (
+              <div className="w-24 flex-shrink-0">
+                <label className="ozon-label">км до след.</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={route.distanceKm ?? ''}
+                  placeholder="—"
+                  onChange={(event) => onDistanceChange?.(route.id, event.target.value === '' ? null : Number(event.target.value))}
+                  className="nodrag nopan ozon-input tnum"
+                  aria-label="Расстояние до следующей точки в километрах"
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
           <span className="truncate">{metaLine}</span>
           {route.isLocked && (
             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-accent flex-shrink-0">
@@ -372,12 +446,17 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           )}
         </div>
 
-        {route.notes && (
-          <div className="mt-2 flex items-center gap-1.5 text-[10px] text-ink-muted min-w-0">
-            <StickyNote size={10} className="flex-shrink-0 text-ink-dim" />
-            <span className="truncate">{route.notes}</span>
-          </div>
-        )}
+        <div className="mt-2">
+          <textarea
+            value={route.notes || ''}
+            onChange={(event) => onNotesChange?.(route.id, event.target.value)}
+            placeholder="Комментарий: адрес, вход, платформа…"
+            rows={1}
+            className="nodrag nopan w-full resize-none rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+            style={{ backgroundColor: 'var(--node-field)' }}
+            aria-label="Комментарий к точке"
+          />
+        </div>
 
         {hasConflict && (
           <div className="nodrag nopan mt-2.5 flex w-full items-center gap-1.5 rounded-lg bg-danger-soft border border-danger/50 px-2 py-1.5">
@@ -419,7 +498,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
             ? 'Альтернативный путь'
             : isDetached
               ? 'Перетащите на переезд'
-              : isMobile ? 'Удерживайте заголовок для переноса' : selected ? 'Редактирование справа' : 'Открыть параметры'}
+              : isMobile ? 'Редактируется прямо в карточке' : selected ? 'Ещё параметры справа' : 'Клик — параметры справа'}
         </span>
         <ChevronRight size={12} className={`transition-transform ${selected ? 'text-accent translate-x-0.5' : 'text-ink-dim'}`} />
       </div>

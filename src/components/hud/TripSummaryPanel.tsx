@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { format, parse, differenceInCalendarDays } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
@@ -21,6 +21,7 @@ import {
   Unlink,
   Wallet,
   X,
+  MoreHorizontal,
 } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useNow } from '../../hooks/useNow'
@@ -35,6 +36,7 @@ import { shareTripImage } from '../../lib/shareCard'
 import { weatherEmoji } from '../../lib/weather'
 import { useTripWeather } from '../../hooks/useTripWeather'
 import { useModalStore } from '../../store/useModalStore'
+import { ContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { ReadinessRing } from './ReadinessRing'
 import { TimeDistributor } from '../Cards/TimeDistributor'
 import {
@@ -71,6 +73,8 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
   const [scheduleKey, setScheduleKey] = useState(() => getScheduleApiKey())
   const [showConflictOptions, setShowConflictOptions] = useState(false)
   const [dismissedDemoHint, setDismissedDemoHint] = useState(false)
+  const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
   const reserved = useMemo(() => trip.id, [trip.id])
 
   const { updateRoute, recalculateTrip, shiftTrip, updateTripCurrency } = useTripStore()
@@ -119,6 +123,20 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
     (id) => timingInsights[routes.findIndex((route) => route.id === id)]?.hasConflict
   )
   const suggestions = conflicts.length > 0 ? getConflictSuggestions(routes, timingInsights, direction) : null
+
+  const openExportMenu = () => {
+    const rect = moreButtonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setExportMenu({ x: rect.right, y: rect.bottom + 4 })
+  }
+  const exportMenuItems: ContextMenuItem[] = [
+    { label: 'Сообщить другу', icon: <Send size={13} />, onClick: () => void handleShareMessage() },
+    { label: 'Страница поездки (HTML)', icon: <FileCode2 size={13} />, onClick: () => exportTripToStandaloneHtml(trip) },
+    { label: 'Печать / PDF', icon: <Printer size={13} />, onClick: () => printTripSummary(trip) },
+    ...(hasManualEdits && !missingEventTime
+      ? [{ label: 'Пересчитать маршрут', icon: <RefreshCw size={13} />, onClick: () => recalculateTrip(trip.id) }]
+      : []),
+  ]
   const isLate = summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 0
   const isLowBuffer = !isLate && summary.actualArrivalBufferMinutes !== null && summary.actualArrivalBufferMinutes < 10
   const finishRouteForBuffer = routes[routes.length - 1]
@@ -641,16 +659,6 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => exportTripToCalendar(trip)}
-            disabled={!summary.hasSchedule || missingEventTime}
-            className="ozon-btn-secondary ml-auto text-xs px-3 py-2 disabled:opacity-40"
-            title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
-          >
-            <CalendarPlus size={13} />
-            В календарь
-          </button>
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -679,43 +687,27 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
           </button>
           <button
             type="button"
-            onClick={() => printTripSummary(trip)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
-            title="Распечатать или сохранить PDF"
+            onClick={() => exportTripToCalendar(trip)}
+            disabled={!summary.hasSchedule || missingEventTime}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors disabled:opacity-40"
+            title="Скачать .ics для календаря с напоминаниями о сборах и выходе"
           >
-            <Printer size={12} />
-            Печать / PDF
+            <CalendarPlus size={12} />
+            В календарь
           </button>
           <button
+            ref={moreButtonRef}
             type="button"
-            onClick={handleShareMessage}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
-            title="Скопировать текст: «Выезжаю в…, буду в…»"
+            onClick={openExportMenu}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
+            title="Ещё: сообщить другу, страница поездки, печать"
+            aria-label="Ещё способы поделиться"
+            aria-expanded={Boolean(exportMenu)}
           >
-            <Send size={12} />
-            Сообщить другу
+            <MoreHorizontal size={12} />
           </button>
-          <button
-            type="button"
-            onClick={() => exportTripToStandaloneHtml(trip)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-line-strong transition-colors"
-            title="Один HTML-файл с маршрутом — можно отправить кому угодно"
-          >
-            <FileCode2 size={12} />
-            Страница поездки
-          </button>
-          {hasManualEdits && !missingEventTime && (
-            <button
-              type="button"
-              onClick={() => recalculateTrip(trip.id)}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-ink-muted hover:text-accent hover:border-line-accent transition-colors"
-              title="Пересчитать весь маршрут"
-              aria-label="Пересчитать маршрут"
-            >
-              <RefreshCw size={12} />
-            </button>
-          )}
         </div>
+        {exportMenu && <ContextMenu x={exportMenu.x} y={exportMenu.y} items={exportMenuItems} onClose={() => setExportMenu(null)} />}
       </div>
     </section>
   )

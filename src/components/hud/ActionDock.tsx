@@ -1,12 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Flag, GitBranch, LayoutTemplate, ListPlus, MapPin, Mic, PlayCircle, RotateCcw, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeftRight, Flag, GitBranch, LayoutTemplate, ListPlus, MapPin, Mic, MoreHorizontal, PlayCircle, RotateCcw, X } from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { pickSuggestedFork } from '../../lib/alternatives'
 import { parseTextPoints, parseVoiceCommand, type ImportedPoint } from '../../lib/textImport'
 import { DOCK_DRAG_MIME, useRouteInsertion, type DockRouteKind } from '../../hooks/useRouteInsertion'
+import { ContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import type { Trip } from '../../types'
-import { ModeSwitch } from './ModeSwitch'
 import { TemplatePickerDialog } from './TemplatePicker'
 
 interface SpeechRecognitionLike {
@@ -47,7 +47,6 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
     deleteTrip,
     createDemoTrip,
     createTripFromTemplate,
-    setTripDirection,
     undoLastDelete,
     reverseTrip,
   } = useTripStore()
@@ -57,9 +56,16 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
   const [showListImport, setShowListImport] = useState(false)
   const [listText, setListText] = useState('')
   const [listening, setListening] = useState(false)
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
   const recognitionCtor = getRecognitionCtor()
 
-  const direction = trip.calcDirection || 'forward'
+  const openMoreMenu = () => {
+    const rect = moreButtonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setMoreMenu({ x: rect.left, y: rect.top })
+  }
+
   const routes = trip.routes
 
   const showOnboarding = !onboardingDismissed && routes.length === 1
@@ -149,6 +155,18 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
     setPickerOpen(false)
   }
 
+  const moreMenuItems: ContextMenuItem[] = [
+    { label: 'Из списка', icon: <ListPlus size={13} />, onClick: () => setShowListImport(true) },
+    ...(recognitionCtor
+      ? [{ label: listening ? 'Голос: слушаю…' : 'Голос', icon: <Mic size={13} />, onClick: handleVoice }]
+      : []),
+    { label: 'Альтернатива', icon: <GitBranch size={13} />, onClick: addAlternativePath },
+    { label: 'Развернуть маршрут', icon: <ArrowLeftRight size={13} />, onClick: handleReverse },
+    { label: 'Шаблоны', icon: <LayoutTemplate size={13} />, onClick: () => setPickerOpen(true) },
+    { label: 'Демо-маршрут', icon: <PlayCircle size={13} />, onClick: () => createDemoTrip() },
+    { label: 'Сбросить маршрут', icon: <RotateCcw size={13} />, danger: true, onClick: handleReset },
+  ]
+
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 print-hidden">
@@ -205,38 +223,27 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
             </div>
           </div>
         )}
-        <ModeSwitch
-          direction={direction}
-          onChange={(nextDirection) => setTripDirection(trip.id, nextDirection)}
-          className="pointer-events-auto"
-        />
         <div className="hud-pill pointer-events-auto flex items-center gap-0.5 p-1.5 max-w-full overflow-x-auto">
           <DockButton icon={<PlayCircle size={15} className="text-positive" />} label="Старт" title="Добавить точку старта в начало маршрута (можно перетащить на стрелку)" kind="start" onClick={addStart} />
           <DockButton icon={<MapPin size={15} />} label="Остановка" title="Добавить остановку перед финишем (можно перетащить на стрелку)" kind="stop" onClick={addStop} />
           <DockButton icon={<Flag size={14} className="text-rose-300" />} label="Финиш" title="Добавить финишную точку в конец маршрута (можно перетащить на стрелку)" kind="finish" onClick={addFinish} />
-          <DockButton icon={<ListPlus size={14} />} label="Из списка" title="Добавить несколько точек списком: «Название, N мин» на строку" onClick={() => setShowListImport((value) => !value)} />
-          {recognitionCtor && (
-            <DockButton
-              icon={<Mic size={14} className={listening ? 'text-accent animate-pulse' : ''} />}
-              label={listening ? 'Слушаю…' : 'Голос'}
-              title="Назовите точку вслух: «добавь Кофейня, 40 минут»"
-              onClick={handleVoice}
-            />
-          )}
-          <DockButton
-            icon={<GitBranch size={14} className="text-amber-300" />}
-            label="Альтернатива"
-            title="Добавить альтернативный путь к самому длинному переезду"
-            onClick={addAlternativePath}
-          />
           <span className="mx-0.5 h-6 w-px bg-line flex-shrink-0" aria-hidden="true" />
-          <DockButton icon={<ArrowLeftRight size={14} />} label="Развернуть" title="Развернуть маршрут в обратную сторону" onClick={handleReverse} />
-          <DockButton icon={<LayoutTemplate size={15} />} label="Шаблоны" title="Создать поездку из шаблона" onClick={() => setPickerOpen(true)} />
-          <DockButton icon={<PlayCircle size={15} />} label="Демо" title="Открыть демо-маршрут со всеми возможностями" onClick={() => createDemoTrip()} />
-          <span className="mx-0.5 h-6 w-px bg-line flex-shrink-0" aria-hidden="true" />
-          <DockButton icon={<RotateCcw size={14} className="text-rose-300" />} label="Сброс" title="Сбросить маршрут" onClick={handleReset} />
+          <button
+            ref={moreButtonRef}
+            type="button"
+            onClick={openMoreMenu}
+            title="Ещё: импорт, альтернатива, шаблоны, демо, сброс"
+            aria-label="Ещё действия"
+            aria-expanded={Boolean(moreMenu)}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors flex-shrink-0"
+          >
+            <MoreHorizontal size={15} />
+            <span className="hidden sm:inline">Ещё</span>
+          </button>
         </div>
       </div>
+
+      {moreMenu && <ContextMenu x={moreMenu.x} y={moreMenu.y} items={moreMenuItems} onClose={() => setMoreMenu(null)} />}
 
       <TemplatePickerDialog
         open={pickerOpen}
