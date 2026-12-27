@@ -7,8 +7,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'Geist', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['Geist', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['Onest', 'Segoe UI', 'Arial', 'sans-serif'],
+        display: ['Onest', 'Segoe UI', 'Arial', 'sans-serif'],
       },
       colors: {
         canvas: {
@@ -23,9 +23,9 @@ export default {
           glass: 'var(--surface-glass)',
         },
         line: {
-          DEFAULT: 'rgba(var(--color-line), 0.09)',
-          strong: 'rgba(var(--color-line), 0.15)',
-          accent: 'rgba(var(--color-accent), 0.45)',
+          DEFAULT: 'rgb(var(--color-line) / 0.09)',
+          strong: 'rgb(var(--color-line) / 0.15)',
+          accent: 'rgb(var(--color-accent) / 0.45)',
         },
         ink: {
           DEFAULT: 'rgb(var(--color-ink))',
@@ -36,20 +36,20 @@ export default {
         accent: {
           DEFAULT: 'rgb(var(--color-accent))',
           hover: 'rgb(var(--color-accent-hover))',
-          soft: 'rgba(var(--color-accent), 0.14)',
-          ring: 'rgba(var(--color-accent), 0.4)',
+          soft: 'rgb(var(--color-accent) / 0.14)',
+          ring: 'rgb(var(--color-accent) / 0.4)',
         },
         positive: {
-          DEFAULT: '#10B981',
-          soft: 'rgba(16, 185, 129, 0.14)',
+          DEFAULT: 'rgb(var(--color-positive))',
+          soft: 'rgb(var(--color-positive) / 0.14)',
         },
         warning: {
-          DEFAULT: '#F59E0B',
-          soft: 'rgba(245, 158, 11, 0.14)',
+          DEFAULT: 'rgb(var(--color-warning))',
+          soft: 'rgb(var(--color-warning) / 0.14)',
         },
         danger: {
-          DEFAULT: '#F43F5E',
-          soft: 'rgba(244, 63, 94, 0.14)',
+          DEFAULT: 'rgb(var(--color-danger))',
+          soft: 'rgb(var(--color-danger) / 0.14)',
         },
         // Legacy token bridge kept for shared primitives that still use `ozon-*` names.
         ozon: {
@@ -74,19 +74,19 @@ export default {
         },
       },
       borderRadius: {
-        card: '22px',
+        card: '24px',
         inner: '14px',
         button: '12px',
-        node: '18px',
-        sheet: '24px',
+        node: '20px',
+        sheet: '26px',
       },
       boxShadow: {
         glass: 'var(--shadow-glass)',
         dock: 'var(--shadow-dock)',
         node: 'var(--shadow-node)',
         'node-hover': 'var(--shadow-node-hover)',
-        'node-selected': '0 0 0 1px rgba(var(--color-accent),0.55), 0 0 0 6px rgba(var(--color-accent),0.12), var(--shadow-node-hover)',
-        'accent-glow': '0 0 24px rgba(var(--color-accent),0.35)',
+        'node-selected': '0 0 0 1px rgb(var(--color-accent) / 0.55), 0 0 0 6px rgb(var(--color-accent) / 0.12), var(--shadow-node-hover)',
+        'accent-glow': '0 0 24px rgb(var(--color-accent) / 0.35)',
       },
       keyframes: {
         'edge-flow': {

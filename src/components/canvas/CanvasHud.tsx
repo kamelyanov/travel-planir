@@ -40,7 +40,7 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
         <button
           type="button"
           onClick={() => zoomOut({ duration: 180 })}
-          className="w-8 h-8 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+          className="h-10 w-10 inline-flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
           title="Уменьшить масштаб"
           aria-label="Уменьшить масштаб"
         >
@@ -49,7 +49,7 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
         <button
           type="button"
           onClick={() => fitView({ padding: fitPadding, duration: 400, maxZoom: 1 })}
-          className="h-8 px-2 min-w-[48px] rounded-full text-[11px] font-semibold tnum text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+          className="h-10 px-2 min-w-[48px] rounded-xl text-[11px] font-semibold tnum text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
           title="Показать весь маршрут"
           aria-label="Показать весь маршрут"
         >
@@ -58,7 +58,7 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
         <button
           type="button"
           onClick={() => zoomIn({ duration: 180 })}
-          className="w-8 h-8 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+          className="h-10 w-10 inline-flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
           title="Увеличить масштаб"
           aria-label="Увеличить масштаб"
         >
@@ -68,7 +68,7 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
         <button
           type="button"
           onClick={() => fitView({ padding: fitPadding, duration: 400, maxZoom: 1 })}
-          className="w-8 h-8 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors"
+          className="h-10 w-10 inline-flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
           title="Уместить маршрут"
           aria-label="Уместить маршрут"
         >
@@ -77,8 +77,8 @@ export function CanvasHud({ fitPadding, showMinimap, onToggleMinimap }: CanvasHu
         <button
           type="button"
           onClick={onToggleMinimap}
-          className={`w-8 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
-            showMinimap ? 'text-accent bg-accent-soft' : 'text-ink-muted hover:text-ink hover:bg-white/[0.07]'
+          className={`h-10 w-10 inline-flex items-center justify-center rounded-xl transition-colors ${
+            showMinimap ? 'text-accent bg-accent-soft' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'
           }`}
           title={showMinimap ? 'Скрыть миникарту' : 'Показать миникарту'}
           aria-label={showMinimap ? 'Скрыть миникарту' : 'Показать миникарту'}

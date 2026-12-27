@@ -223,10 +223,10 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
             </div>
           </div>
         )}
-        <div className="hud-pill pointer-events-auto flex items-center gap-0.5 p-1.5 max-w-full overflow-x-auto">
+        <div className="hud-pill pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto p-1.5">
           <DockButton icon={<PlayCircle size={15} className="text-positive" />} label="Старт" title="Добавить точку старта в начало маршрута (можно перетащить на стрелку)" kind="start" onClick={addStart} />
           <DockButton icon={<MapPin size={15} />} label="Остановка" title="Добавить остановку перед финишем (можно перетащить на стрелку)" kind="stop" onClick={addStop} />
-          <DockButton icon={<Flag size={14} className="text-rose-300" />} label="Финиш" title="Добавить финишную точку в конец маршрута (можно перетащить на стрелку)" kind="finish" onClick={addFinish} />
+          <DockButton icon={<Flag size={15} className="text-danger" />} label="Финиш" title="Добавить финишную точку в конец маршрута (можно перетащить на стрелку)" kind="finish" onClick={addFinish} />
           <span className="mx-0.5 h-6 w-px bg-line flex-shrink-0" aria-hidden="true" />
           <button
             ref={moreButtonRef}
@@ -235,7 +235,7 @@ export function ActionDock({ trip, onAddRoute }: ActionDockProps) {
             title="Ещё: импорт, альтернатива, шаблоны, демо, сброс"
             aria-label="Ещё действия"
             aria-expanded={Boolean(moreMenu)}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors flex-shrink-0"
+            className="inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
           >
             <MoreHorizontal size={15} />
             <span className="hidden sm:inline">Ещё</span>
@@ -278,10 +278,14 @@ function DockButton({ icon, label, title, onClick, kind }: DockButtonProps) {
         event.dataTransfer.setData(DOCK_DRAG_MIME, kind)
         event.dataTransfer.effectAllowed = 'copy'
       }}
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-white/[0.07] transition-colors whitespace-nowrap flex-shrink-0"
+      className={`inline-flex min-h-11 flex-shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-[background-color,color,transform] duration-200 active:scale-[0.98] ${
+        kind === 'stop'
+          ? 'bg-[rgb(var(--accent-solid))] text-white shadow-sm hover:brightness-105'
+          : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
+      }`}
     >
       {icon}
-      <span className="hidden sm:inline">{label}</span>
+      <span>{label}</span>
     </button>
   )
 }

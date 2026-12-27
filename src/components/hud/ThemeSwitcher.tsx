@@ -18,7 +18,7 @@ export function ThemeSwitcher({ themeId, onChange }: ThemeSwitcherProps) {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition-all hover:scale-105 hover:bg-white/[0.06] hover:text-ink active:scale-95"
+        className="icon-button"
         title="Цветовая тема"
         aria-label="Цветовая тема"
         aria-expanded={open}
@@ -27,8 +27,8 @@ export function ThemeSwitcher({ themeId, onChange }: ThemeSwitcherProps) {
         <Palette size={15} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-card border border-line-strong bg-surface/95 p-2 shadow-dock backdrop-blur-2xl animate-sheet-up" role="menu" aria-label="Выбор цветовой темы">
-          <div className="px-2 pb-1.5 pt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-dim">Цветовая тема</div>
+        <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-[20px] border border-line bg-surface p-2 shadow-dock animate-context-menu-in" role="menu" aria-label="Выбор цветовой темы">
+          <div className="panel-kicker px-2.5 pb-1.5 pt-1">Цветовая тема</div>
           {COLOR_THEMES.map((theme) => (
             <button
               key={theme.id}
@@ -40,7 +40,7 @@ export function ThemeSwitcher({ themeId, onChange }: ThemeSwitcherProps) {
               className={`flex w-full items-center gap-3 rounded-inner border px-2.5 py-2 text-left transition-all ${
                 theme.id === themeId
                   ? 'border-accent/40 bg-accent-soft'
-                  : 'border-transparent hover:border-line hover:bg-white/[0.05]'
+                  : 'border-transparent hover:bg-surface-raised'
               }`}
               role="menuitemradio"
               aria-checked={theme.id === themeId}

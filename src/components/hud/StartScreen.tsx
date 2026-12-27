@@ -1,51 +1,99 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Coffee, Compass, FilePlus2, Flag, Home, PlayCircle, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Clock3,
+  Coffee,
+  Compass,
+  Flag,
+  Home,
+  MapPin,
+  Play,
+  ShieldCheck,
+  Trash2,
+  TrainFront,
+} from 'lucide-react'
 import { useTripStore } from '../../store/useTripStore'
 import { useModalStore } from '../../store/useModalStore'
 import { getTripReadiness } from '../../lib/tripReadiness'
 import { ReadinessRing } from './ReadinessRing'
 import { TemplateCards } from './TemplatePicker'
 
-const FEATURES = ['Расписание и ожидание', 'Закрепление времени', 'Заметки и бюджет', 'Чек-лист']
-
-const ILLUSTRATION_STEPS = [
-  { icon: Home, title: 'Дом', time: 'выход 18:20', accent: '#10B981' },
-  { icon: Coffee, title: 'Кофейня', time: '30 мин', accent: '#38BDF8' },
-  { icon: Flag, title: 'Мероприятие', time: 'к 19:30', accent: '#F43F5E' },
+const PREVIEW_STOPS = [
+  { icon: Home, title: 'Дом', note: 'Сборы 25 минут', time: '16:42', action: 'Выход', color: '#237a65' },
+  { icon: Coffee, title: 'Кофейня у парка', note: 'Пребывание 45 минут', time: '17:00', action: 'Прибытие', color: '#b46a28' },
+  { icon: Flag, title: 'Концертный зал', note: 'Вход с места 12А', time: '19:00', action: 'К событию', color: '#be462e' },
 ]
-const ILLUSTRATION_LEGS = ['15 мин', '20 мин']
 
-function RouteIllustration() {
+function RoutePreview() {
   return (
-    <div className="flex w-full items-stretch justify-center gap-1 sm:gap-1.5" aria-hidden="true">
-      {ILLUSTRATION_STEPS.map((step, index) => (
-        <div key={step.title} className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5">
-          {index > 0 && (
-            <div className="flex flex-shrink-0 flex-col items-center pb-4">
-              <div className="relative w-6 border-t-2 border-dashed border-line-strong sm:w-12">
-                <ArrowRight size={11} className="absolute -right-1 -top-[7px] text-ink-dim" />
-              </div>
-              <span className="mt-1 whitespace-nowrap text-[9px] tnum text-ink-dim">
-                {ILLUSTRATION_LEGS[index - 1]}
-              </span>
+    <div className="relative mx-auto w-full max-w-[560px] lg:ml-auto">
+      <div className="absolute -inset-5 -z-10 rounded-[40px] border border-line/60" aria-hidden="true" />
+      <div className="overflow-hidden rounded-[28px] border border-line bg-surface shadow-glass">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-7 sm:py-6">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-ink-muted">
+              <CalendarDays size={14} />
+              29 декабря · вечер
             </div>
-          )}
-          <div
-            className="min-w-0 flex-1 rounded-xl border border-line px-2 py-2 text-center shadow-node"
-            style={{ backgroundColor: 'var(--node-surface)' }}
-          >
-            <div
-              className="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-lg"
-              style={{ backgroundColor: `${step.accent}22`, color: step.accent }}
-            >
-              <step.icon size={12} />
-            </div>
-            <div className="truncate text-[11px] font-medium text-ink">{step.title}</div>
-            <div className="truncate text-[9px] tnum text-ink-muted">{step.time}</div>
+            <h2 className="font-display text-xl font-semibold tracking-[-0.025em] text-ink sm:text-2xl">Вечер в городе</h2>
           </div>
+          <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full bg-positive-soft px-3 py-1.5 text-[11px] font-semibold text-positive">
+            <Check size={13} strokeWidth={2.5} />
+            Всё успеваете
+          </span>
         </div>
-      ))}
+
+        <div className="px-4 py-5 sm:px-6 sm:py-6">
+          {PREVIEW_STOPS.map((stop, index) => (
+            <div key={stop.title}>
+              {index > 0 && (
+                <div className="grid grid-cols-[48px_20px_minmax(0,1fr)] gap-3 py-1 sm:grid-cols-[58px_22px_minmax(0,1fr)] sm:gap-4">
+                  <span />
+                  <div className="relative flex justify-center">
+                    <span className="h-11 border-l border-dashed border-line-strong" aria-hidden="true" />
+                  </div>
+                  <div className="flex h-11 items-center gap-2 text-[11px] font-medium text-ink-muted">
+                    {index === 1 ? <TrainFront size={13} /> : <MapPin size={13} />}
+                    {index === 1 ? 'Метро · 18 минут' : 'Пешком · 10 минут'}
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-[48px_20px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[58px_22px_minmax(0,1fr)] sm:gap-4">
+                <div className="text-right">
+                  <div className="text-base font-semibold tracking-[-0.03em] text-ink tnum sm:text-lg">{stop.time}</div>
+                  <div className="mt-0.5 text-[9px] text-ink-muted">{stop.action}</div>
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="h-3 w-3 rounded-full border-[3px] bg-surface" style={{ borderColor: stop.color }} aria-hidden="true" />
+                </div>
+                <div className="soft-surface flex min-w-0 items-center gap-3 rounded-2xl px-3.5 py-3.5 sm:px-4">
+                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: stop.color, backgroundColor: `${stop.color}14` }}>
+                    <stop.icon size={17} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-ink">{stop.title}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-ink-muted">{stop.note}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-line border-t border-line px-2 py-4 text-center">
+          <div><div className="text-sm font-semibold text-ink tnum">2 ч 18 мин</div><div className="mt-0.5 text-[10px] text-ink-muted">весь маршрут</div></div>
+          <div><div className="text-sm font-semibold text-ink tnum">3 точки</div><div className="mt-0.5 text-[10px] text-ink-muted">по порядку</div></div>
+          <div><div className="text-sm font-semibold text-ink tnum">30 мин</div><div className="mt-0.5 text-[10px] text-ink-muted">запас времени</div></div>
+        </div>
+      </div>
+      <div className="absolute -bottom-4 -right-2 flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-xs font-medium text-ink shadow-dock sm:-right-5">
+        <Clock3 size={15} className="text-accent" />
+        Пересчитано автоматически
+      </div>
     </div>
   )
 }
@@ -71,121 +119,89 @@ export function StartScreen() {
   }
 
   return (
-    <div className="canvas-dots absolute inset-0 z-10 overflow-y-auto flex items-start sm:items-center justify-center p-3 pt-20 sm:p-6 sm:pt-24">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28 }}
-        className="glass-panel w-full max-w-xl p-5 sm:p-8 my-auto"
-      >
-        <div className="flex flex-col items-center text-center mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-accent-soft text-accent flex items-center justify-center mb-3 shadow-accent-glow">
-            <Sparkles size={22} />
+    <main className="canvas-dots absolute inset-0 z-10 overflow-y-auto pt-16">
+      <div className="mx-auto grid w-full max-w-[1240px] items-center gap-14 px-5 py-10 sm:px-8 sm:py-14 lg:min-h-[calc(100dvh-64px)] lg:grid-cols-[0.94fr_1.06fr] lg:gap-16 lg:py-16">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-xl"
+          aria-labelledby="start-title"
+        >
+          <div className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-ink-muted">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent"><Compass size={14} /></span>
+            Планирование без мысленной арифметики
           </div>
-          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink mb-2">
-            Во сколько выйти, чтобы успеть?
-          </h2>
-          <p className="text-sm text-ink-muted max-w-md leading-relaxed">
-            Соберите маршрут из точек — карточки сами посчитают, когда выходить и сколько времени останется до события.
+          <h1 id="start-title" className="font-display text-[40px] font-semibold leading-[1.04] tracking-[-0.05em] text-ink sm:text-[56px] lg:text-[62px]">
+            <span className="block">Во сколько выйти</span><span className="block text-accent">— уже посчитано.</span>
+          </h1>
+          <p className="mt-6 max-w-[52ch] text-base leading-7 text-ink-muted sm:text-lg sm:leading-8">
+            Добавьте места, дорогу и время события. Маршрут сам соберётся в точный план — от первых сборов до прибытия.
           </p>
-          <div className="mt-5 mb-5 w-full max-w-md">
-            <RouteIllustration />
+
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <button type="button" onClick={() => createTrip()} className="ozon-btn-primary group min-h-[52px] px-5 text-[15px]">
+              Создать маршрут
+              <ArrowRight size={17} className="transition-transform duration-200 group-hover:translate-x-1" />
+            </button>
+            <button type="button" onClick={() => createDemoTrip()} className="ozon-btn-secondary min-h-[52px] px-5 text-[15px]">
+              <Play size={16} />
+              Посмотреть демо
+            </button>
           </div>
-          <div className="flex flex-wrap justify-center gap-1.5 text-[10px] font-medium text-ink-muted">
-            {FEATURES.map((feature) => (
-              <span key={feature} className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-line">
-                {feature}
-              </span>
-            ))}
+          <div className="mt-5 flex items-center gap-2 text-xs text-ink-muted">
+            <ShieldCheck size={15} className="text-positive" />
+            Без регистрации · данные остаются на этом устройстве
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => createTrip()}
-          className="w-full flex items-center justify-center gap-2 py-3.5 rounded-inner bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition-colors shadow-accent-glow"
-        >
-          <FilePlus2 size={16} />
-          Составить свой маршрут
-        </button>
-        <button
-          type="button"
-          onClick={() => createDemoTrip()}
-          className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 rounded-inner text-[11px] font-medium text-ink-dim hover:text-ink transition-colors"
-        >
-          <PlayCircle size={12} />
-          Сначала посмотреть демо-маршрут
-        </button>
-
-        {trips.length > 0 && (
-          <div className="mt-5">
-            <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-dim">
-              Мои поездки
-            </div>
-            <div className="space-y-1.5 max-h-[32vh] overflow-y-auto pr-0.5">
-              {trips.map((trip) => {
-                const readiness = getTripReadiness(trip)
-                return (
-                  <div
-                    key={trip.id}
-                    className="flex items-center gap-3 rounded-inner border border-line bg-white/[0.03] px-3 py-2.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveTrip(trip.id)}
-                      className="flex flex-1 items-center gap-3 min-w-0 text-left"
-                    >
-                      <ReadinessRing percent={readiness.percent} size={36} strokeWidth={3} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-ink">
-                          {trip.title || 'Поездка'}
-                        </span>
-                        <span className="block text-[11px] text-ink-muted">
-                          {trip.routes.length} {trip.routes.length === 1 ? 'точка' : 'точки'} · {readiness.percent}%
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTrip(trip.id, trip.title || 'Поездка')}
-                      className="p-1.5 rounded-lg text-ink-dim hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
-                      aria-label={`Удалить поездку ${trip.title || ''}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setShowTemplates(!showTemplates)}
-          className="mt-2 w-full flex items-center justify-center gap-1.5 py-2.5 rounded-inner text-xs font-medium text-ink-muted bg-white/[0.03] border border-line hover:text-ink hover:border-line-strong transition-colors"
-          aria-expanded={showTemplates}
-        >
-          <Compass size={13} />
-          {showTemplates ? 'Скрыть шаблоны' : 'Или взять готовый шаблон'}
-        </button>
-
-        <AnimatePresence initial={false}>
-          {showTemplates && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.18 }}
-              className="overflow-hidden"
-            >
-              <div className="pt-3">
-                <TemplateCards onSelect={(templateId) => createTripFromTemplate(templateId)} />
+          {trips.length > 0 && (
+            <section className="mt-9 border-t border-line pt-6" aria-labelledby="my-trips-title">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 id="my-trips-title" className="text-sm font-semibold text-ink">Мои поездки</h2>
+                <span className="text-xs text-ink-muted tnum">{trips.length}</span>
               </div>
-            </motion.div>
+              <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                {trips.map((trip) => {
+                  const readiness = getTripReadiness(trip)
+                  return (
+                    <div key={trip.id} className="group flex items-center gap-2 rounded-2xl transition-colors hover:bg-surface-glass">
+                      <button type="button" onClick={() => setActiveTrip(trip.id)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-2 text-left">
+                        <ReadinessRing percent={readiness.percent} size={36} strokeWidth={3} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink">{trip.title || 'Поездка'}</span>
+                          <span className="mt-0.5 block text-xs text-ink-muted">{trip.routes.length} {trip.routes.length === 1 ? 'точка' : 'точки'} · готовность {readiness.percent}%</span>
+                        </span>
+                        <ArrowRight size={15} className="text-ink-dim transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                      </button>
+                      <button type="button" onClick={() => handleDeleteTrip(trip.id, trip.title || 'Поездка')} className="icon-button mr-1 text-ink-dim hover:bg-danger-soft hover:text-danger" aria-label={`Удалить поездку ${trip.title || ''}`}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
           )}
-        </AnimatePresence>
-      </motion.div>
-    </div>
+
+          <button type="button" onClick={() => setShowTemplates(!showTemplates)} className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-medium text-ink-muted transition-colors hover:text-accent" aria-expanded={showTemplates}>
+            <Compass size={16} />
+            {showTemplates ? 'Скрыть шаблоны' : 'Начать с готового шаблона'}
+            <ChevronDown size={14} className={`transition-transform ${showTemplates ? 'rotate-180' : ''}`} />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {showTemplates && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                <div className="pt-3"><TemplateCards onSelect={(templateId) => createTripFromTemplate(templateId)} /></div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.section>
+
+        <motion.div initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.32, delay: 0.06, ease: [0.16, 1, 0.3, 1] }} className="pb-5 lg:pb-0">
+          <RoutePreview />
+        </motion.div>
+      </div>
+    </main>
   )
 }

@@ -161,15 +161,15 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
   return (
     <section
       key={reserved}
-      className="glass-panel flex max-h-[calc(100dvh-168px)] w-[min(372px,calc(100vw-24px))] flex-col overflow-hidden animate-sheet-up"
+      className="glass-panel flex max-h-[60dvh] w-[min(384px,calc(100vw-16px))] flex-col overflow-hidden animate-sheet-up md:max-h-[calc(100dvh-100px)]"
       aria-label="Сводка маршрута"
     >
-      <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 border-b border-line">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div className="min-w-0">
-          <div className="text-[9px] font-semibold uppercase tracking-[0.18em] text-ink-dim mb-1">
-            Сводка маршрута
+          <div className="panel-kicker mb-1">
+            План поездки
           </div>
-          <div className="truncate text-sm font-medium text-ink">
+          <div className="truncate text-base font-semibold tracking-[-0.02em] text-ink">
             {summary.origin} → {summary.destination}
           </div>
         </div>
@@ -188,7 +188,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-white/[0.06] transition-colors"
+            className="icon-button h-9 w-9"
             aria-label="Свернуть сводку"
           >
             <X size={15} />
@@ -196,8 +196,8 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
-        <div className="rounded-inner border border-line bg-white/[0.03] px-3 py-3">
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+        <div className="rounded-2xl bg-surface-raised px-4 py-4">
           <div className="flex items-center gap-3">
             <ReadinessRing percent={readiness.percent} />
             <div className="min-w-0 flex-1">
@@ -230,7 +230,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
               <button
                 type="button"
                 onClick={onOpenLive}
-                className="flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-blue-100 hover:border-accent transition-colors"
+                className="flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:border-accent transition-colors"
                 title="Открыть живой режим поездки"
               >
                 <Radio size={12} />
@@ -244,7 +244,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
                 key={achievement.id}
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-medium ${
                   achievement.earned
-                    ? 'border-positive/40 bg-positive-soft text-emerald-200'
+                    ? 'border-positive/40 bg-positive-soft text-positive'
                     : 'border-line bg-white/[0.02] text-ink-dim'
                 }`}
               >
@@ -257,7 +257,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
 
         {daysUntilDeparture === 1 && now.getHours() >= 18 && readiness.percent < 100 && (
           <div className="rounded-inner border border-accent/30 bg-accent-soft px-3 py-2.5">
-            <div className="text-[11px] leading-relaxed text-blue-100/90">
+            <div className="text-[11px] leading-relaxed text-ink-muted">
               <strong className="font-semibold text-ink">Вечер накануне.</strong>{' '}
               Завтра выход в {summary.leaveTime || '--:--'}
               {readiness.checklistTotal > 0 && readiness.checklistDone < readiness.checklistTotal
@@ -366,12 +366,12 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
           </div>
         )}
 
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-inner border border-line bg-white/[0.03] px-3 py-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-[20px] border border-line bg-canvas-raised px-4 py-5">
           <div className="min-w-0">
-            <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-blue-300">
+            <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-accent">
               {isBackward && hasPreparation ? 'Начать сборы' : 'Отправление'}
             </div>
-            <div className={`w-fit rounded-lg text-3xl font-semibold leading-none tracking-tight tnum ${(isBackward && hasPreparation ? startFlash : leaveFlash) ? 'animate-flash-value' : ''}`}>
+            <div className={`w-fit rounded-lg text-[34px] font-semibold leading-none tracking-[-0.05em] text-ink tnum ${(isBackward && hasPreparation ? startFlash : leaveFlash) ? 'animate-flash-value' : ''}`}>
               {isBackward && hasPreparation ? summary.startTime || '--:--' : summary.leaveTime || '--:--'}
             </div>
             {hasPreparation && (
@@ -393,12 +393,12 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
           </div>
 
           <div className="min-w-0 text-right">
-            <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-emerald-300">Прибытие</div>
-            <div className={`ml-auto w-fit rounded-lg text-3xl font-semibold leading-none tracking-tight tnum ${arriveFlash ? 'animate-flash-value' : ''}`}>
+            <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-positive">Прибытие</div>
+            <div className={`ml-auto w-fit rounded-lg text-[34px] font-semibold leading-none tracking-[-0.05em] text-ink tnum ${arriveFlash ? 'animate-flash-value' : ''}`}>
               {summary.endTime || '--:--'}
             </div>
             {summary.eventTime && (
-              <div className={`mt-1.5 text-[10px] tnum ${isLate ? 'font-semibold text-rose-300' : 'text-emerald-200'}`}>
+              <div className={`mt-1.5 text-[10px] tnum ${isLate ? 'font-semibold text-rose-300' : 'text-positive'}`}>
                 Событие: {summary.eventTime}
                 {isLate && ` · опоздание на ${formatDuration(-summary.actualArrivalBufferMinutes!)}`}
               </div>
@@ -470,7 +470,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
                 }`}
                 title="Перейти к точке"
               >
-                <Coffee size={11} className={stop.hasConflict ? 'text-rose-300' : 'text-blue-300'} />
+                <Coffee size={11} className={stop.hasConflict ? 'text-rose-300' : 'text-accent'} />
                 {stop.name}: {stop.hasConflict
                   ? `максимум ${formatDuration(stop.maxStayMinutes)}`
                   : `${formatDuration(stop.stayMinutes)}${stop.maxStayMinutes !== null && stop.maxStayMinutes > stop.stayMinutes ? ` · можно до ${formatDuration(stop.maxStayMinutes)}` : ''}`}
@@ -609,7 +609,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
           <div className="rounded-inner border border-accent/25 bg-accent-soft px-3 py-2.5">
             <div className="flex items-start gap-2">
               <Sparkles size={14} className="mt-0.5 flex-shrink-0 text-accent" />
-              <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-blue-100/90">
+              <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-ink-muted">
                 <strong className="mb-1 block font-semibold text-ink">Это демо-маршрут — попробуйте механики</strong>
                 <ul className="space-y-1">
                   <li><span className="font-semibold text-ink">Закрепление:</span> «Кофейня» закреплена — снимите замок на её узле или измените время в инспекторе.</li>
@@ -637,7 +637,7 @@ export function TripSummaryPanel({ trip, conflictsCount, onClose, onOpenLive }: 
             {summary.totalCost > 0 && (
               <>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                  <Wallet size={13} className="text-emerald-300" />
+                  <Wallet size={13} className="text-positive" />
                   {summary.totalCost} {trip.currency || '₽'}
                 </span>
                 <select

@@ -55,12 +55,12 @@ function TransitionEdgeComponent({
   const chipClass = isInsertionTarget
     ? 'border-accent bg-accent text-white shadow-accent-glow scale-105 animate-insertion-pulse'
     : selected
-    ? 'border-accent/70 bg-accent-soft text-blue-100'
+    ? 'border-accent/50 bg-accent-soft text-accent'
     : isLive
-      ? 'border-positive/50 bg-positive-soft text-emerald-200'
+      ? 'border-positive/50 bg-positive-soft text-positive'
       : isAlternative
         ? 'border-amber-400/45 bg-amber-500/10 text-amber-200 hover:text-amber-100 hover:border-amber-300/70'
-        : 'border-line bg-surface/90 text-ink-muted hover:text-ink hover:border-line-strong'
+        : 'border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink'
 
   const tooltip = [
     `${transport.name} · ${formatDuration(duration)}`,
@@ -81,7 +81,7 @@ function TransitionEdgeComponent({
         <path
           d={edgePath}
           fill="none"
-          stroke={selected || isInsertionTarget ? 'rgba(var(--color-accent),0.22)' : 'rgba(16,185,129,0.16)'}
+          stroke={selected || isInsertionTarget ? 'rgb(var(--color-accent) / 0.22)' : 'rgba(16,185,129,0.16)'}
           strokeWidth={isInsertionTarget ? 16 : 10}
           strokeLinecap="round"
           style={{ pointerEvents: 'none' }}
@@ -137,7 +137,7 @@ function TransitionEdgeComponent({
               event.stopPropagation()
               onSelect(id)
             }}
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-node backdrop-blur-xl transition-colors ${chipClass}`}
+            className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium shadow-sm transition-colors ${chipClass}`}
             title={`${tooltip} · нажмите, чтобы изменить переезд`}
             aria-label={`${isAlternative ? `Альтернатива: ${alternativeName || 'вариант'}, переезд` : 'Переезд'}: ${transport.name}, ${formatDuration(duration)}. Открыть параметры`}
           >
@@ -149,7 +149,7 @@ function TransitionEdgeComponent({
             ) : (
               <>
                 <span aria-hidden="true" className="text-[12px] leading-none">{transport.icon}</span>
-                <span className="tnum">{formatTransferTimes(fromRoute, toRoute)}</span>
+                <span className="max-w-[190px] truncate tnum sm:max-w-none">{formatTransferTimes(fromRoute, toRoute)}</span>
                 <span className="text-ink-dim">·</span>
                 <span className="tnum">{formatDuration(duration)}</span>
                 {isFixed && <Lock size={10} className="opacity-70" />}

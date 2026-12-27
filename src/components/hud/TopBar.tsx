@@ -102,202 +102,149 @@ export function TopBar({
 
   return (
     <>
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-2 p-3 print-hidden">
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-surface-glass px-2 py-1.5 shadow-dock backdrop-blur-2xl">
-          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-accent-glow">
-            <Plane size={15} />
-          </div>
+      <header className="fixed inset-x-0 top-0 z-40 h-16 border-b border-line bg-surface-glass px-3 shadow-sm backdrop-blur-2xl sm:px-5 print-hidden">
+        <div className="mx-auto flex h-full max-w-[1800px] items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+            <div className="brand-mark flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" aria-label="Travel Planner">
+              <Plane size={17} strokeWidth={2.2} />
+            </div>
+            {!trip && <span className="hidden font-display text-sm font-semibold tracking-[-0.02em] text-ink sm:inline">Travel Planner</span>}
 
-          <div className="relative" ref={tripsRef}>
-            <button
-              type="button"
-              onClick={() => setTripsOpen((value) => !value)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-muted hover:bg-white/[0.06] hover:text-ink transition-colors"
-              aria-expanded={tripsOpen}
-              aria-haspopup="menu"
-              title="Переключить поездку"
-            >
-              Поездки
-              {trips.length > 0 && <span className="tnum text-ink-dim">· {trips.length}</span>}
-              <ChevronDown size={12} className={`transition-transform ${tripsOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {tripsOpen && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-card border border-line-strong bg-surface/95 p-2 shadow-dock backdrop-blur-2xl animate-sheet-up" role="menu">
-                <div className="max-h-64 space-y-0.5 overflow-y-auto">
-                  {trips.map((item) => {
-                    const isActive = item.id === activeTripId
-                    const summary = getTripSummary(item)
-                    return (
-                      <div
-                        key={item.id}
-                        className={`group flex items-center gap-1 rounded-inner border px-2 py-1.5 transition-colors ${
-                          isActive
-                            ? 'border-accent/40 bg-accent-soft'
-                            : 'border-transparent hover:border-line hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveTrip(item.id)
-                            setTripsOpen(false)
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <span className="block truncate text-xs font-medium text-ink">
-                            {item.title || getTripDisplayTitle({ ...item, title: '' })}
-                          </span>
-                          <span className="mt-0.5 block truncate text-[10px] text-ink-dim tnum">
-                            {item.routes.length} {pluralPoints(item.routes.length)}
-                            {summary.hasSchedule && ` · ${summary.leaveTime} → ${summary.endTime}`}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => duplicateTrip(item.id)}
-                          className="rounded-md p-1.5 text-ink-dim opacity-0 transition-all hover:bg-white/[0.08] hover:text-accent group-hover:opacity-100 focus:opacity-100"
-                          title="Дублировать поездку"
-                          aria-label="Дублировать поездку"
-                        >
-                          <Copy size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTrip(item.id)}
-                          className="rounded-md p-1.5 text-ink-dim opacity-0 transition-all hover:bg-danger-soft hover:text-rose-300 group-hover:opacity-100 focus:opacity-100"
-                          title="Удалить поездку"
-                          aria-label="Удалить поездку"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    )
-                  })}
-                  {trips.length === 0 && (
-                    <p className="px-2 py-3 text-center text-[11px] text-ink-dim">Пока нет поездок</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTripsOpen(false)
-                    setPickerOpen(true)
-                  }}
-                  className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-inner border border-dashed border-line-strong py-2 text-[11px] font-medium text-ink-muted hover:border-line-accent hover:text-accent transition-colors"
-                >
-                  <Plus size={13} />
-                  Новая поездка
-                </button>
-              </div>
-            )}
-          </div>
-
-          {trip && (
-            <>
-              <span className="hidden text-ink-dim sm:inline" aria-hidden="true">/</span>
-              <input
-                type="text"
-                value={trip.title || getTripDisplayTitle({ ...trip, title: '' })}
-                onChange={(event) => updateTripTitle(trip.id, event.target.value)}
-                className="w-[min(36vw,180px)] min-w-0 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs font-semibold text-ink outline-none transition-colors placeholder:text-ink-dim hover:border-line focus:border-accent focus:bg-surface-raised sm:w-56"
-                placeholder="Название поездки..."
-                aria-label="Название поездки"
-              />
-              {lastSavedAt && (
-                <span className="hidden items-center gap-1 whitespace-nowrap pr-1 text-[10px] text-positive tnum md:inline-flex" role="status">
-                  <Check size={11} />
-                  Сохранено · {format(lastSavedAt, 'HH:mm')}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-line bg-surface-glass p-1.5 shadow-dock backdrop-blur-2xl">
-          {trip && (
-            <>
+            <div className="relative flex-shrink-0" ref={tripsRef}>
               <button
                 type="button"
-                onClick={onToggleSummary}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium transition-colors ${
-                  summaryOpen
-                    ? 'bg-accent text-white shadow-sm'
-                    : 'text-ink-muted hover:bg-white/[0.06] hover:text-ink'
-                }`}
-                aria-pressed={summaryOpen}
-                title="Сводка маршрута"
+                onClick={() => setTripsOpen((value) => !value)}
+                className="topbar-button px-2 sm:px-3"
+                aria-expanded={tripsOpen}
+                aria-haspopup="menu"
+                title="Переключить поездку"
               >
-                <PanelRight size={14} />
-                <span className="hidden sm:inline">Сводка</span>
-                {conflictsCount > 0 && (
-                  <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tnum ${
-                    summaryOpen ? 'bg-white/20 text-white' : 'bg-warning-soft text-amber-200'
-                  }`}>
-                    <TriangleAlert size={10} />
-                    {conflictsCount}
-                  </span>
-                )}
+                <span className="hidden sm:inline">Поездки</span>
+                {trips.length > 0 && <span className="text-ink-dim tnum">{trips.length}</span>}
+                <ChevronDown size={13} className={`transition-transform ${tripsOpen ? 'rotate-180' : ''}`} />
               </button>
 
-              {checklistRelevant && (
-                <button
-                  type="button"
-                  onClick={onToggleChecklist}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium transition-colors ${
-                    checklistOpen
-                      ? 'bg-accent text-white shadow-sm'
-                      : 'text-ink-muted hover:bg-white/[0.06] hover:text-ink'
-                  }`}
-                  aria-pressed={checklistOpen}
-                  title="Чек-лист перед выходом"
-                >
-                  <ListChecks size={14} />
-                  <span className="hidden lg:inline">Чек-лист</span>
-                  {checklistTotal > 0 && (
-                    <span className="tnum text-[10px] opacity-75">{checklistDone}/{checklistTotal}</span>
+              {tripsOpen && (
+                <div className="absolute left-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-24px))] rounded-[20px] border border-line bg-surface p-2 shadow-dock animate-context-menu-in" role="menu">
+                  <div className="mb-1 px-2.5 pb-1 pt-1.5 panel-kicker">Ваши маршруты</div>
+                  <div className="max-h-64 space-y-0.5 overflow-y-auto">
+                    {trips.map((item) => {
+                      const isActive = item.id === activeTripId
+                      const summary = getTripSummary(item)
+                      return (
+                        <div key={item.id} className={`group flex items-center gap-1 rounded-xl border px-2 py-1.5 transition-colors ${isActive ? 'border-accent/30 bg-accent-soft' : 'border-transparent hover:bg-surface-raised'}`}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTrip(item.id)
+                              setTripsOpen(false)
+                            }}
+                            className="min-h-11 min-w-0 flex-1 text-left"
+                          >
+                            <span className="block truncate text-sm font-medium text-ink">{item.title || getTripDisplayTitle({ ...item, title: '' })}</span>
+                            <span className="mt-0.5 block truncate text-[11px] text-ink-muted tnum">
+                              {item.routes.length} {pluralPoints(item.routes.length)}
+                              {summary.hasSchedule && ` · ${summary.leaveTime} → ${summary.endTime}`}
+                            </span>
+                          </button>
+                          <button type="button" onClick={() => duplicateTrip(item.id)} className="icon-button h-9 w-9 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" title="Дублировать поездку" aria-label="Дублировать поездку">
+                            <Copy size={14} />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteTrip(item.id)} className="icon-button h-9 w-9 opacity-100 hover:bg-danger-soft hover:text-danger sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" title="Удалить поездку" aria-label="Удалить поездку">
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                    {trips.length === 0 && <p className="px-3 py-5 text-center text-xs text-ink-muted">Пока нет поездок</p>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTripsOpen(false)
+                      setPickerOpen(true)
+                    }}
+                    className="mt-1.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong text-xs font-medium text-ink-muted transition-colors hover:border-accent hover:text-accent"
+                  >
+                    <Plus size={14} />
+                    Новая поездка
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {trip && (
+              <>
+                <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={trip.title || getTripDisplayTitle({ ...trip, title: '' })}
+                  onChange={(event) => updateTripTitle(trip.id, event.target.value)}
+                  className="min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-2 py-2 text-xs font-semibold text-ink outline-none transition-colors placeholder:text-ink-dim hover:border-line focus:border-accent focus:bg-surface-raised sm:max-w-64 sm:text-sm"
+                  placeholder="Название поездки"
+                  aria-label="Название поездки"
+                />
+                {lastSavedAt && (
+                  <span className="hidden items-center gap-1.5 whitespace-nowrap text-[11px] text-ink-muted tnum xl:inline-flex" role="status">
+                    <Check size={13} className="text-positive" />
+                    Сохранено · {format(lastSavedAt, 'HH:mm')}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-1">
+            {trip && (
+              <>
+                <button type="button" onClick={onToggleSummary} className="topbar-button px-2.5 sm:px-3" data-active={summaryOpen} aria-pressed={summaryOpen} title="Сводка маршрута">
+                  <PanelRight size={16} />
+                  <span className="hidden md:inline">Сводка</span>
+                  {conflictsCount > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-warning tnum">
+                      <TriangleAlert size={10} />
+                      {conflictsCount}
+                    </span>
                   )}
                 </button>
-              )}
-            </>
-          )}
 
-          <ThemeSwitcher themeId={themeId} onChange={onThemeChange} />
-
-          <div className="relative" ref={moreRef}>
-            <button
-              type="button"
-              onClick={() => setMoreOpen((value) => !value)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-white/[0.06] hover:text-ink transition-colors"
-              title="Меню"
-              aria-label="Меню"
-              aria-expanded={moreOpen}
-            >
-              <MoreHorizontal size={16} />
-            </button>
-            {moreOpen && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-52 rounded-card border border-line-strong bg-surface/95 p-1.5 shadow-dock backdrop-blur-2xl animate-sheet-up" role="menu">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false)
-                    setPickerOpen(true)
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-muted hover:bg-white/[0.06] hover:text-ink transition-colors"
-                >
-                  <Plus size={13} />
-                  Новая поездка из шаблона
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearAll}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-300 hover:bg-danger-soft transition-colors"
-                >
-                  <Trash2 size={13} />
-                  Сбросить данные
-                </button>
-              </div>
+                {checklistRelevant && (
+                  <button type="button" onClick={onToggleChecklist} className="topbar-button px-2.5 sm:px-3" data-active={checklistOpen} aria-pressed={checklistOpen} title="Чек-лист перед выходом">
+                    <ListChecks size={16} />
+                    <span className="hidden lg:inline">Чек-лист</span>
+                    {checklistTotal > 0 && <span className="text-[10px] text-ink-dim tnum">{checklistDone}/{checklistTotal}</span>}
+                  </button>
+                )}
+              </>
             )}
+
+            <ThemeSwitcher themeId={themeId} onChange={onThemeChange} />
+
+            <div className="relative" ref={moreRef}>
+              <button type="button" onClick={() => setMoreOpen((value) => !value)} className="icon-button" title="Меню" aria-label="Меню" aria-expanded={moreOpen}>
+                <MoreHorizontal size={18} />
+              </button>
+              {moreOpen && (
+                <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-[20px] border border-line bg-surface p-2 shadow-dock animate-context-menu-in" role="menu">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false)
+                      setPickerOpen(true)
+                    }}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
+                  >
+                    <Plus size={15} />
+                    Новая поездка из шаблона
+                  </button>
+                  <div className="mx-2 my-1 h-px bg-line" />
+                  <button type="button" onClick={handleClearAll} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-xs font-medium text-danger transition-colors hover:bg-danger-soft">
+                    <Trash2 size={15} />
+                    Сбросить данные
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>

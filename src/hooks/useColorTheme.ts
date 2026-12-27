@@ -6,8 +6,7 @@ const STORAGE_KEY = 'travel_color_theme'
 function getInitialTheme(): ColorThemeId {
   const stored = localStorage.getItem(STORAGE_KEY)
   if (COLOR_THEMES.some((theme) => theme.id === stored)) return stored as ColorThemeId
-  const hour = new Date().getHours()
-  return hour >= 21 || hour < 6 ? 'midnight' : DEFAULT_COLOR_THEME.id
+  return DEFAULT_COLOR_THEME.id
 }
 
 export function useColorTheme() {

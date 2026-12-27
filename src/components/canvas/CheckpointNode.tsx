@@ -250,7 +250,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   return (
     <div
       id={`checkpoint-${route.id}`}
-      className={`checkpoint-card group relative rounded-node border backdrop-blur-xl shadow-node transition-[border-color,box-shadow,translate] duration-300 ${
+      className={`checkpoint-card group relative rounded-node border shadow-node transition-[border-color,box-shadow,translate] duration-200 ${
         isAlternative && !hasConflict && !selected ? 'border-amber-400/40 hover:border-amber-300/70' : borderClass
       } ${isAlternative ? 'ring-1 ring-amber-400/10' : ''}`}
       style={{
@@ -262,27 +262,13 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
       onTouchEnd={handleTouchEnd}
       title={feasibilityMessage || (hasConflict ? 'Конфликт времени: проверьте длительность пребывания или сдвиньте дедлайн' : isMobile ? 'Свайп влево — удалить, вправо — добавить точку после' : undefined)}
     >
-      <div
-        className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full opacity-80"
-        style={{
-          backgroundColor: hasConflict
-            ? '#F43F5E'
-            : isAlternative
-              ? '#F59E0B'
-              : isDetached
-                ? '#94A3B8'
-                : themeConfig.dot,
-        }}
-        aria-hidden="true"
-      />
-
       <Handle
         type="target"
         position={isMobile ? Position.Top : Position.Left}
         className={isMobile ? '!left-1/2' : '!top-1/2'}
       />
 
-      <div className="px-4 pt-3.5 pb-3">
+      <div className="px-5 pb-4 pt-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span
@@ -296,7 +282,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                 ? <Unlink size={11} />
                 : isStart ? <Play size={11} fill="currentColor" /> : isFinish ? <Flag size={11} /> : index + 1}
             </span>
-            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ink-muted truncate">
+            <span className="truncate text-[11px] font-medium text-ink-muted">
               {kindLabel}
             </span>
             {isActive && (
@@ -312,7 +298,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               e.stopPropagation()
               onToggleLock(route.id)
             }}
-            className={`nodrag nopan p-1.5 rounded-lg transition-all flex-shrink-0 ${
+            className={`nodrag nopan flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl transition-colors sm:h-9 sm:w-9 ${
               route.isLocked
                 ? 'text-accent bg-accent-soft'
                 : `text-ink-dim hover:text-ink hover:bg-white/[0.06] ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`
@@ -330,7 +316,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                 e.stopPropagation()
                 onDelete(route.id)
               }}
-              className={`nodrag nopan p-1.5 rounded-lg transition-all flex-shrink-0 text-ink-dim hover:text-rose-300 hover:bg-rose-500/10 ${
+              className={`nodrag nopan flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-ink-dim transition-colors hover:bg-danger-soft hover:text-danger sm:h-9 sm:w-9 ${
                 isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
               }`}
               title="Удалить точку"
@@ -356,13 +342,13 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                   setTitleValue(route.destination.name || '')
                 }
               }}
-              className="nodrag nopan w-full bg-surface-raised border border-accent rounded-lg outline-none px-2 py-1 text-[15px] font-medium text-ink"
+              className="nodrag nopan w-full rounded-xl border border-accent bg-surface-raised px-2 py-1 text-base font-semibold text-ink outline-none"
               placeholder="Название точки..."
             />
           ) : (
             <h3
               ref={dragHandleRef}
-              className={`checkpoint-drag-handle text-[15px] font-medium text-ink truncate select-none transition-[color,transform] ${
+              className={`checkpoint-drag-handle truncate select-none text-[18px] font-semibold tracking-[-0.025em] text-ink transition-[color,transform] ${
                 isMobile ? `${isPressing || isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
               }`}
               onDoubleClick={(e) => {
@@ -389,17 +375,17 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
 
         {!isStart && (
           <div
-            className={`mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-2 ${isLeftFlashing ? 'animate-flash-value' : ''}`}
+            className={`mt-3 flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-transparent px-3 py-2 transition-colors focus-within:border-accent hover:border-line ${isLeftFlashing ? 'animate-flash-value' : ''}`}
             style={{ backgroundColor: 'var(--node-field)' }}
           >
-            <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+            <div className="text-[11px] font-medium text-ink-muted">
               {`Прибытие${arrivalDateLabel ? ` · ${arrivalDateLabel}` : ''}`}
             </div>
             <input
               type="time"
               value={route.dates.startTime}
               onChange={(event) => onTimeChange?.(route.id, 'startTime', event.target.value)}
-              className="nodrag nopan bg-transparent text-lg font-semibold tnum leading-tight text-ink focus:outline-none text-right"
+              className="nodrag nopan min-h-11 bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] text-ink tnum focus:outline-none"
               aria-label="Время прибытия"
             />
           </div>
@@ -415,7 +401,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           </div>
         )}
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
           <span className="truncate">{metaLine}</span>
           {route.isLocked && (
             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-accent flex-shrink-0">
@@ -432,7 +418,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               onChange={(event) => onNotesChange?.(route.id, event.target.value)}
               placeholder="Заметки: «В 14:00 футбол», адрес, вход, платформа…"
               rows={2}
-              className="nodrag nopan w-full resize-none rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+              className="nodrag nopan w-full resize-none rounded-lg border border-line px-2 py-1.5 text-[13px] leading-5 text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
               style={{ backgroundColor: 'var(--node-field)' }}
               aria-label="Заметки к точке"
             />
@@ -441,13 +427,13 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               value={route.destination.address || ''}
               onChange={(event) => onAddressChange?.(route.id, event.target.value)}
               placeholder="Адрес места"
-              className="nodrag nopan w-full rounded-lg border border-line px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+              className="nodrag nopan min-h-11 w-full rounded-xl border border-line px-3 py-2 text-[13px] leading-5 text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
               style={{ backgroundColor: 'var(--node-field)' }}
               aria-label="Адрес места"
             />
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+                <span className="text-[11px] font-medium text-ink-muted">
                   Что сделать здесь
                 </span>
                 {checklist.length > 0 && (
@@ -476,7 +462,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                       <button
                         type="button"
                         onClick={() => removeChecklistItem(item.id)}
-                        className="nodrag nopan p-0.5 rounded text-ink-dim opacity-0 group-hover/item:opacity-100 focus:opacity-100 hover:text-rose-300 hover:bg-danger-soft transition-all"
+                        className="nodrag nopan flex h-8 w-8 items-center justify-center rounded-lg text-ink-dim opacity-100 transition-colors hover:bg-danger-soft hover:text-danger focus:opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100"
                         aria-label={`Удалить: ${item.label}`}
                       >
                         <X size={11} />
@@ -492,7 +478,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                   onChange={(event) => setNewChecklistItem(event.target.value)}
                   onKeyDown={(event) => event.key === 'Enter' && addChecklistItem()}
                   placeholder="Новый пункт: музей, билеты…"
-                  className="nodrag nopan flex-1 min-w-0 rounded-lg border border-line px-2 py-1 text-[11px] text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
+                  className="nodrag nopan min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 py-2 text-[13px] leading-5 text-ink placeholder:text-ink-dim focus:outline-none focus:border-accent"
                   style={{ backgroundColor: 'var(--node-field)' }}
                   aria-label="Новый пункт чек-листа точки"
                 />
@@ -500,7 +486,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                   type="button"
                   onClick={addChecklistItem}
                   disabled={!newChecklistItem.trim()}
-                  className="nodrag nopan rounded-lg border border-line px-1.5 text-ink-dim hover:text-ink hover:border-line-strong transition-colors disabled:opacity-40"
+                  className="nodrag nopan flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-40"
                   aria-label="Добавить пункт"
                 >
                   <Plus size={12} />
@@ -514,10 +500,10 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         </Collapsible>
 
         <div
-          className={`mt-2 flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-2 ${isRightFlashing ? 'animate-flash-value' : ''}`}
+          className={`mt-3 flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-transparent px-3 py-2 transition-colors focus-within:border-accent hover:border-line ${isRightFlashing ? 'animate-flash-value' : ''}`}
           style={{ backgroundColor: 'var(--node-field)' }}
         >
-          <div className="text-[9px] font-medium uppercase tracking-[0.14em] text-ink-dim">
+          <div className="text-[11px] font-medium text-ink-muted">
             {isStart
               ? `${stayDuration > 0 ? 'Сборы · выход' : 'Выход'}${departureDateLabel ? ` · ${departureDateLabel}` : ''}`
               : `${isFinish ? 'Событие' : 'Отправление'}${isFinish ? (eventDateLabel ? ` · ${eventDateLabel}` : '') : (departureDateLabel ? ` · ${departureDateLabel}` : '')}`}
@@ -526,7 +512,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
             type="time"
             value={isFinish ? route.eventTime : (isStart ? route.dates.endTime || route.dates.startTime : route.dates.endTime)}
             onChange={(event) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', event.target.value)}
-            className={`nodrag nopan bg-transparent text-lg font-semibold tnum leading-tight focus:outline-none text-right ${isFinish ? 'text-emerald-300' : 'text-ink'}`}
+            className={`nodrag nopan min-h-11 bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] tnum focus:outline-none ${isFinish ? 'text-positive' : 'text-ink'}`}
             aria-label={isFinish ? 'Время события' : isStart ? 'Время выхода' : 'Время отправления'}
           />
         </div>
@@ -571,12 +557,12 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           event.stopPropagation()
           setIsExpanded((previous) => !previous)
         }}
-        className="nodrag nopan flex w-full items-center justify-between px-4 py-2 border-t border-line rounded-b-node transition-colors hover:bg-white/[0.03]"
+        className="nodrag nopan flex min-h-11 w-full items-center justify-between rounded-b-node border-t border-line px-5 py-2.5 transition-colors hover:bg-surface-raised"
         style={{ backgroundColor: 'var(--node-footer)' }}
         aria-expanded={isExpanded}
         title={isExpanded ? 'Скрыть заметки и детали' : 'Показать заметки и детали места'}
       >
-        <span className="text-[10px] text-ink-dim">
+        <span className="text-[11px] text-ink-muted">
           {isAlternative
             ? 'Альтернативный путь'
             : isDetached

@@ -203,7 +203,7 @@ export function InspectorPanel({ trip, selection, onSelect, onClose }: Inspector
 
   return (
     <aside
-      className="glass-panel flex max-h-[calc(100dvh-172px)] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden animate-sheet-up"
+      className="glass-panel flex max-h-[58dvh] w-[min(384px,calc(100vw-16px))] flex-col overflow-hidden animate-sheet-up md:max-h-[calc(100dvh-100px)]"
       aria-label={route ? routeTitle : 'Переезд'}
     >
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">

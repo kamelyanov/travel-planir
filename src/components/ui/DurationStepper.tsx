@@ -25,12 +25,12 @@ export function DurationStepper({
     <div>
       {label && <label className="ozon-label">{label}{hint && ` ${hint}`}</label>}
       <div className="flex items-center gap-2">
-        <div className="inline-flex items-center bg-white/[0.04] border border-line rounded-inner overflow-hidden">
+        <div className="inline-flex items-center overflow-hidden rounded-xl border border-line bg-surface-raised">
           <button
             type="button"
             onClick={() => setDuration(duration - step)}
             disabled={duration <= 0}
-            className="px-3 py-2.5 hover:bg-white/[0.07] text-ink-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            className="flex h-11 w-11 items-center justify-center text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
             title={`Минус ${step} минут`}
           >
             <Minus size={14} />
@@ -40,13 +40,13 @@ export function DurationStepper({
             min="0"
             value={duration}
             onChange={(event) => setDuration(Number(event.target.value))}
-            className="w-16 text-center text-sm font-semibold tnum bg-transparent border-x border-line py-2 focus:outline-none focus:bg-accent-soft/40"
+            className="h-11 w-14 border-x border-line bg-transparent text-center text-base font-semibold text-ink tnum focus:bg-accent-soft/40 focus:outline-none"
             aria-label={ariaLabel}
           />
           <button
             type="button"
             onClick={() => setDuration(duration + step)}
-            className="px-3 py-2.5 hover:bg-white/[0.07] text-ink-muted transition-colors"
+            className="flex h-11 w-11 items-center justify-center text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
             title={`Плюс ${step} минут`}
           >
             <Plus size={14} />

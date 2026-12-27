@@ -162,9 +162,9 @@ function App() {
           />
 
           {(showInspector || showChecklist || showSummary) && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 right-3 top-[72px] z-30 sm:right-4 sm:top-[76px] md:inset-x-auto md:right-5 md:top-[84px]">
-              <div className="pointer-events-auto h-full overflow-y-auto md:h-auto md:overflow-visible rounded-t-3xl md:rounded-t-none">
-                <div className="md:hidden mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
+            <div className="pointer-events-none absolute inset-x-2 bottom-24 top-auto z-30 sm:inset-x-4 md:inset-x-auto md:bottom-5 md:right-5 md:top-20">
+              <div className="pointer-events-auto max-h-[62dvh] overflow-y-auto rounded-[26px] md:max-h-none md:overflow-visible">
+                <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-line-strong md:hidden" aria-hidden="true" />
                 {showInspector && validSelection && (
                   <InspectorPanel
                     trip={activeTrip}

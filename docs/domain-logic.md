@@ -1,0 +1,48 @@
+# Domain Logic (читать при задачах на расчёты времени, каскады, конфликты, расписания)
+
+## Направление расчёта
+- Поездка хранит `calcDirection` (`'forward'`/`'backward'`), видимого переключателя нет. Направление выводится автоматически из того, где в карточке введено время (`handleCardTimeChange` в `TripCanvas.tsx`): время на финише (arrival/event) → `'backward'`, на старте → `'forward'`, и только если на противоположном конце нет закреплённого времени (locked/pinned или `eventTime`).
+- Правка участка каскадирует только в активном направлении: `cascadeRecalculate` / `cascadeRecalculateBackward`; полный пересчёт от якоря — `recalculateRoutes(routes, direction)`. Шаблоны/демо задают `calcDirection` явно.
+
+## Fixed fields
+- `fixedField` (`arrival`, `departure`, `duration`, `travelDuration`) защищает значения от каскадов, но инпуты остаются редактируемыми (дедлайны ставятся вручную). Зафиксированный финальный departure не перезаписывается backward-пересчётом.
+
+## Deadline feasibility & conflicts
+- `getRouteTimingInsights(routes)` — slack, `maxStayMinutes`, конфликты дедлайнов со следующей fixed-точкой; `getTimeConflicts(routes)` — плюс хронологические конфликты. Длительности пользователя показывать всегда, при нехватке — точную цифру, не клампить молча.
+- Разбор конфликтов и чек-лист-релевантность — `src/lib/routeStatus.ts` (`getFeasibilityConflict`, `isChecklistRelevant`).
+- Подсказки по исправлению — `src/lib/conflictSuggestions.ts` (trim stay + сдвиг якоря); primary one-click fix сокращает самую длинную *конфликтующую* стоянку (не start-preparation по умолчанию).
+
+## Transit schedules
+- `headwayMinutes` — опциональный целый интервал (`0` = отправление сразу); `scheduleAnchorTime` — дневная фаза. `snapToSchedule(route, time, direction)` — единственная реализация округления; производный `waitMinutes` принадлежит точке, чей исходящий транспорт ожидается.
+
+## Endpoint timing
+- Start `stayDuration` — информационное «Время сборов» (arrival = departure); finish `preEventBufferMinutes` — желаемый буфер перед событием. Ни то ни другое не сдвигает расчёты; backward-прибытие целится в само событие.
+- `getTripSummary().startTime` = leaveTime − подготовка; `.leaveTime` — реальный выезд из первой точки. `arrivalBufferMinutes` (желаемый) и `actualArrivalBufferMinutes` (событие − факт. прибытие) держать различимыми; per-finish — `getActualArrivalBufferMinutes(route)`. Для карточек/live/экспорта подготовки — `getPreparationStart`/`getPreparationTime`.
+
+## Wait minutes
+- `waitMinutes` — только ожидание исходящего транспорта в точке (`syncWaitMinutes`); ранний приезд перед дедлайном события — НЕ wait и на finish не пишется.
+
+## Сдвиги расписания
+- Сдвиги задержки/старта — `shiftTripSchedule(routes, offsetMinutes, direction)`. Live-кнопки «Я опаздываю» идут через store action `shiftTrip`.
+- `getTripSummary(trip)` принимает объект поездки `{ routes }`, не голый массив.
+
+## Feasibility & валидация события
+- `getRouteFeasibility(routes, { direction, now, minStartHour })` (нижняя граница по умолчанию 05:00) и `hasEventTimeError(routes, direction)` (`src/utils/timeUtils.js`) — красный баннер «Маршрут не помещается: не хватает N мин», красная обводка карточки, блокирующая ошибка пустого «Времени события» в режиме «К прибытию».
+
+## Signed time conflicts
+- Разности со знаком — `signedDiffMinutes(start, end)`; длительности не заворачивать по модулю 24ч. Хранимые prep/stay/travel клампятся на 0, а `getRouteTimeConflict` сохраняет реальный дефицит и source-поле. Правки запиненного времени валидировать через `previewRouteUpdate` до коммита.
+- Правка `stayDuration` у точки с запиненным `departure` двигает её начало, не departure.
+
+## Free time & actual buffer
+- `getTripSummary(trip).stops` — per intermediate point: `stayMinutes`, `maxStayMinutes`, `hasConflict` (чипы свободного времени в сводке). `actualArrivalBufferMinutes` — отрицательный = опоздание, красное «опоздание» в сводке.
+- Backward с незапиненным стартом: `maxStayMinutes` всегда = текущему stay → показывать хинт «выйдете раньше, будет больше» вместо «запас 0 мин»; кнопка «Поставить максимум» в `CheckpointCard` применяет `maxStayMinutes`.
+
+## Распределение времени
+- Один компонент `src/components/Cards/TimeDistributor.tsx` + чистые планы `src/lib/timeDistributor.ts` (`buildTimeDistributor`): дефицит — give-cap через `maxStayMinutes` с полом 20 мин, пропуск locked/endpoint/overnight; surplus — grow-cap ×1.5 и slack.
+- Применение только через store action `updateRouteStays` (один пересчёт); «поспать» — `shiftTrip(+)`, цель буфера — `preEventBufferMinutes`.
+- Интеграции: сводка (дефицит в подсказках конфликтов, surplus при `actualBuffer − desired ≥ 10`) и инспектор точки.
+- Дефицит — фиксированный красный баннер в `TripCanvas` (`top-[68px]`, из `getRouteTimingInsights`, tap → `scrollToCheckpoint`); живо уменьшается по мере распределения; оверлеи канваса держать подальше от этого слота.
+- Конфликт-полоса на карточке — action panel с двумя действиями: «исправить» (`onTrimSelf` — trim к `maxStayMinutes`, один тап, toast с undo) и «распределить» (`onOpenEditor` — выбор точки, инспектор показывает дистрибьютор).
+
+## Live-trip status
+- `getLiveStatus(trip, now)` (`src/utils/timeUtils.js`) — единый источник фаз «что сейчас» (подготовка/пребывание/в пути/событие/завершено); тикающий UI — `src/hooks/useNow.js`. На телефоне — полноэкранный `LiveTripScreen` (coffee hint при slack ≥ 15 мин).
