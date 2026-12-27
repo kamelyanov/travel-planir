@@ -6,7 +6,7 @@ import { CARD_THEMES, POINT_TYPES } from '../../constants/themes'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
 import { MOBILE_LONG_PRESS_CANCEL_DISTANCE, MOBILE_LONG_PRESS_MS, NODE_WIDTH } from '../../lib/canvasLayout'
 import type { ChecklistItem } from '../../types'
-import type { CheckpointNodeType } from '../../types/canvas'
+import type { CheckpointNodeData, CheckpointNodeType } from '../../types/canvas'
 import { Collapsible } from '../ui/Collapsible'
 import { DurationStepper } from '../ui/DurationStepper'
 import {
@@ -15,7 +15,13 @@ import {
   getActualArrivalBufferMinutes,
 } from '../../utils/timeUtils'
 
-function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeType>) {
+interface CheckpointCardProps {
+  data: CheckpointNodeData
+  selected?: boolean
+  isMobileList?: boolean
+}
+
+function CheckpointCardComponent({ data, selected = false, isMobileList = false }: CheckpointCardProps) {
   const {
     route,
     index,
@@ -60,7 +66,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const swipeOriginRef = useRef<{ x: number; y: number; time: number } | null>(null)
 
   const handleTouchStart = (event: React.TouchEvent) => {
-    if (!isMobile) return
+    if (!isMobile || isMobileList) return
     const target = event.target as HTMLElement
     if (target.closest('button, input, a, [role="button"], .checkpoint-drag-handle')) return
     const touch = event.touches[0]
@@ -70,7 +76,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   const handleTouchEnd = (event: React.TouchEvent) => {
     const origin = swipeOriginRef.current
     swipeOriginRef.current = null
-    if (!origin || isPressing) return
+    if (isMobileList || !origin || isPressing) return
     const touch = event.changedTouches[0]
     const dx = touch.clientX - origin.x
     const dy = touch.clientY - origin.y
@@ -136,7 +142,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   callbacksRef.current = { onMobileDragStart, onMobileDragMove, onMobileDragEnd }
 
   useEffect(() => {
-    if (!isMobile) return
+    if (!isMobile || isMobileList) return
     const el = dragHandleRef.current
     if (!el) return
     const preventScrollWhileDragging = (event: TouchEvent) => {
@@ -144,13 +150,13 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
     }
     el.addEventListener('touchmove', preventScrollWhileDragging, { passive: false })
     return () => el.removeEventListener('touchmove', preventScrollWhileDragging)
-  }, [isMobile])
+  }, [isMobile, isMobileList])
 
   // Track the press/drag gesture at window level: pointermove only fires on the
   // hit-tested element, so handlers on the small title lose events when the
   // finger drifts off it, and browser scroll takeover cancels the pointer stream.
   useEffect(() => {
-    if (!isMobile) return
+    if (!isMobile || isMobileList) return
     const handleMove = (event: PointerEvent) => {
       const origin = pressOriginRef.current
       if (!origin || event.pointerId !== origin.pointerId) return
@@ -224,7 +230,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
   }
 
   const metaLine = isDetached
-    ? 'Перетащите на переезд или соедините порт'
+    ? isMobileList ? 'Точка вне маршрута' : 'Перетащите на переезд или соедините порт'
     : route.isOvernight
       ? 'Ночь — выход в 09:00 следующего дня'
       : isStart
@@ -254,19 +260,21 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         isAlternative && !hasConflict && !selected ? 'border-amber-400/40 hover:border-amber-300/70' : borderClass
       } ${isAlternative ? 'ring-1 ring-amber-400/10' : ''}`}
       style={{
-        width: isMobile ? 'min(328px, calc(100vw - 32px))' : NODE_WIDTH,
+        width: isMobileList ? '100%' : isMobile ? 'min(328px, calc(100vw - 32px))' : NODE_WIDTH,
         backgroundColor: 'var(--node-surface)',
         animationDelay: `${Math.min(Math.max(index, 0), 8) * 45}ms`,
       }}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      title={feasibilityMessage || (hasConflict ? 'Конфликт времени: проверьте длительность пребывания или сдвиньте дедлайн' : isMobile ? 'Свайп влево — удалить, вправо — добавить точку после' : undefined)}
+      onTouchStart={isMobileList ? undefined : handleTouchStart}
+      onTouchEnd={isMobileList ? undefined : handleTouchEnd}
+      title={feasibilityMessage || (hasConflict ? 'Конфликт времени: проверьте длительность пребывания или сдвиньте дедлайн' : undefined)}
     >
-      <Handle
-        type="target"
-        position={isMobile ? Position.Top : Position.Left}
-        className={isMobile ? '!left-1/2' : '!top-1/2'}
-      />
+      {!isMobileList && (
+        <Handle
+          type="target"
+          position={isMobile ? Position.Top : Position.Left}
+          className={isMobile ? '!left-1/2' : '!top-1/2'}
+        />
+      )}
 
       <div className="px-5 pb-4 pt-4">
         <div className="flex items-center justify-between gap-2">
@@ -348,8 +356,8 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           ) : (
             <h3
               ref={dragHandleRef}
-              className={`checkpoint-drag-handle truncate select-none text-[18px] font-semibold tracking-[-0.025em] text-ink transition-[color,transform] ${
-                isMobile ? `${isPressing || isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
+              className={`${isMobileList ? '' : 'checkpoint-drag-handle'} truncate select-none text-[18px] font-semibold tracking-[-0.025em] text-ink transition-[color,transform] ${
+                isMobileList ? 'cursor-default py-0.5' : isMobile ? `${isPressing || isDragging ? 'touch-none' : 'touch-pan-y'} cursor-grab py-0.5 ${isPressing || isDragging ? 'text-accent scale-[1.01]' : ''}` : 'cursor-text'
               }`}
               onDoubleClick={(e) => {
                 if (isMobile) return
@@ -357,16 +365,16 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
                 setIsEditingTitle(true)
               }}
               onPointerDown={(event) => {
-                if (!isMobile || event.button !== 0) return
+                if (!isMobile || isMobileList || event.button !== 0) return
                 event.stopPropagation()
                 pressOriginRef.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
                 setIsPressing(true)
                 pressTimerRef.current = window.setTimeout(beginMobileDrag, MOBILE_LONG_PRESS_MS)
               }}
               onContextMenu={(event) => {
-                if (isMobile) event.preventDefault()
+                if (isMobile && !isMobileList) event.preventDefault()
               }}
-              title={isMobile ? 'Удерживайте заголовок, чтобы переместить точку' : 'Двойной клик — переименовать'}
+              title={isMobileList ? 'Нажмите, чтобы открыть настройки точки' : isMobile ? 'Удерживайте заголовок, чтобы переместить точку' : 'Двойной клик — переименовать'}
             >
               {title}
             </h3>
@@ -494,7 +502,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
               </div>
             </div>
             <p className="text-[10px] text-ink-dim">
-              Расширенные настройки — клик по карточке, панель справа.
+              {isMobileList ? 'Нажмите на карточку, чтобы открыть расширенные настройки.' : 'Расширенные настройки — клик по карточке, панель справа.'}
             </p>
           </div>
         </Collapsible>
@@ -566,7 +574,7 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
           {isAlternative
             ? 'Альтернативный путь'
             : isDetached
-              ? 'Перетащите на переезд'
+              ? isMobileList ? 'Вне маршрута' : 'Перетащите на переезд'
               : checklist.length > 0
                 ? `Заметки и детали · ${checklistDone}/${checklist.length}`
                 : (route.notes || route.destination.address)
@@ -576,13 +584,21 @@ function CheckpointNodeComponent({ data, selected }: NodeProps<CheckpointNodeTyp
         <ChevronDown size={12} className={`transition-transform text-ink-dim ${isExpanded ? 'rotate-180 text-accent' : ''}`} />
       </button>
 
-      <Handle
-        type="source"
-        position={isMobile ? Position.Bottom : Position.Right}
-        className={isMobile ? '!left-1/2' : '!top-1/2'}
-      />
+      {!isMobileList && (
+        <Handle
+          type="source"
+          position={isMobile ? Position.Bottom : Position.Right}
+          className={isMobile ? '!left-1/2' : '!top-1/2'}
+        />
+      )}
     </div>
   )
+}
+
+export const CheckpointCard = memo(CheckpointCardComponent)
+
+function CheckpointNodeComponent(props: NodeProps<CheckpointNodeType>) {
+  return <CheckpointCard data={props.data} selected={props.selected} />
 }
 
 export const CheckpointNode = memo(CheckpointNodeComponent)

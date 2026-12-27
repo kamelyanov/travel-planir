@@ -61,6 +61,7 @@ import {
 import { CheckpointNode } from './CheckpointNode'
 import { TransitionEdge } from './TransitionEdge'
 import { CanvasHud } from './CanvasHud'
+import { MobileRouteList } from './MobileRouteList'
 
 const nodeTypes = { checkpoint: CheckpointNode } as unknown as NodeTypes
 const edgeTypes = { transition: TransitionEdge } as unknown as EdgeTypes
@@ -148,15 +149,12 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   }, [trip.id])
 
   useEffect(() => {
+    if (isMobile) return
     const timer = window.setTimeout(() => {
-      if (isMobile) {
-        void setCenter(180, 220, { zoom: 1, duration: 320 })
-      } else {
-        void fitView({ padding: fitPadding, maxZoom: 1, duration: 320 })
-      }
+      void fitView({ padding: fitPadding, maxZoom: 1, duration: 320 })
     }, 80)
     return () => window.clearTimeout(timer)
-  }, [fitView, fitPadding, trip.id, isMobile, setCenter])
+  }, [fitView, fitPadding, trip.id, isMobile])
 
   const onToggleLock = useCallback((routeId: string) => {
     toggleRouteLock(trip.id, routeId)
@@ -801,6 +799,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
       const routeId = (event as CustomEvent<string>).detail
       const node = nodesRef.current.find((item) => item.id === routeId)
       if (!node) return
+      if (isMobile) {
+        document.getElementById(`checkpoint-${routeId}`)?.scrollIntoView({ block: 'center' })
+        return
+      }
       setCenter(node.position.x + NODE_WIDTH / 2, node.position.y + NODE_HEIGHT / 2, {
         zoom: 1,
         duration: 450,
@@ -808,7 +810,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     }
     window.addEventListener(FOCUS_CHECKPOINT_EVENT, handleFocus)
     return () => window.removeEventListener(FOCUS_CHECKPOINT_EVENT, handleFocus)
-  }, [setCenter])
+  }, [setCenter, isMobile])
 
   const handleNodesChange: OnNodesChange<CheckpointNodeType> = useCallback((changes) => {
     setLivePositions((previous) => {
@@ -1157,54 +1159,60 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
 
   return (
     <div className="relative h-full w-full" onDragOver={handleDragOver} onDrop={handleDrop}>
-      <ReactFlow<CheckpointNodeType, TransitionEdgeType>
-        key={trip.id}
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={handleNodesChange}
-        onNodeDrag={handleNodeDrag}
-        onNodeDragStop={handleNodeDragStop}
-        onNodeClick={handleNodeClick}
-        onNodeContextMenu={handleNodeContextMenu}
-        onEdgeClick={handleEdgeClick}
-        onEdgeContextMenu={handleEdgeContextMenu}
-        onPaneClick={handlePaneClick}
-        onConnect={handleConnect}
-        onReconnect={handleReconnect}
-        edgesReconnectable
-        reconnectRadius={20}
-        fitView
-        fitViewOptions={{ padding: fitPadding, maxZoom: 1 }}
-        minZoom={0.25}
-        maxZoom={1.75}
-        snapToGrid
-        snapGrid={SNAP_GRID}
-        zoomOnDoubleClick={false}
-        panOnScroll={false}
-        selectionOnDrag={false}
-        nodesConnectable
-        nodesDraggable
-        elementsSelectable
-        onlyRenderVisibleElements
-        defaultEdgeOptions={{ type: 'transition' }}
-        className="tp-flow"
-      >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1.6}
-          color="var(--dot-color)"
-          bgColor="rgb(var(--color-canvas))"
-        />
-      </ReactFlow>
-      <CanvasHud
-        fitPadding={fitPadding}
-        showMinimap={showMinimap}
-        onToggleMinimap={() => setShowMinimap((value) => !value)}
-      />
-      {deficitInfo && (
+      {isMobile ? (
+        <MobileRouteList nodes={nodes} edges={edges} onDismiss={handlePaneClick} />
+      ) : (
+        <>
+          <ReactFlow<CheckpointNodeType, TransitionEdgeType>
+            key={trip.id}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={handleNodesChange}
+            onNodeDrag={handleNodeDrag}
+            onNodeDragStop={handleNodeDragStop}
+            onNodeClick={handleNodeClick}
+            onNodeContextMenu={handleNodeContextMenu}
+            onEdgeClick={handleEdgeClick}
+            onEdgeContextMenu={handleEdgeContextMenu}
+            onPaneClick={handlePaneClick}
+            onConnect={handleConnect}
+            onReconnect={handleReconnect}
+            edgesReconnectable
+            reconnectRadius={20}
+            fitView
+            fitViewOptions={{ padding: fitPadding, maxZoom: 1 }}
+            minZoom={0.25}
+            maxZoom={1.75}
+            snapToGrid
+            snapGrid={SNAP_GRID}
+            zoomOnDoubleClick={false}
+            panOnScroll={false}
+            selectionOnDrag={false}
+            nodesConnectable
+            nodesDraggable
+            elementsSelectable
+            onlyRenderVisibleElements
+            defaultEdgeOptions={{ type: 'transition' }}
+            className="tp-flow"
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={24}
+              size={1.6}
+              color="var(--dot-color)"
+              bgColor="rgb(var(--color-canvas))"
+            />
+          </ReactFlow>
+          <CanvasHud
+            fitPadding={fitPadding}
+            showMinimap={showMinimap}
+            onToggleMinimap={() => setShowMinimap((value) => !value)}
+          />
+        </>
+      )}
+      {deficitInfo && !isMobile && (
         <button
           type="button"
           onClick={() => deficitInfo.routeId && scrollToCheckpoint(deficitInfo.routeId)}

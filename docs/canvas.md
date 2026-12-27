@@ -29,9 +29,10 @@
 - Batch-операции — `deleteRoutes` (один снапшот). Глобальный undo/redo — `useTripStore.undo`/`redo` (Ctrl/Cmd+Z, Ctrl+Shift+Z/Ctrl+Y), запись через module-level subscribe-дифф по `trips` (cap 50); при новых history-aware actions сохранять guard `isTimeTravel`.
 - `reverseTrip` переназначает ноги транспорта от предшественников и меняет `arrival`↔`departure` в `fixedField`.
 
-## Mobile canvas (<768px)
-- Main/alternative/detached ноды — `resolveMobileRoutePositions` в отдельных вертикальных последовательностях; desktop `trip.layout` сохраняется, mobile-drag не пишется в desktop-позиции. Handles Top/Bottom; `findDropInsertion` получает вертикальную геометрию и измеренную ширину ноды.
-- Drag только из `.checkpoint-drag-handle` после общего hold 380ms; движение до активации отменяет жест (пан сохраняется). Mobile drag — кастомный pointer-путь `onMobileDragStart/Move/End` (`getMobileDragPosition` переводит экранные дельты через zoom); React Flow drag — только desktop.
+## Mobile route list (<768px)
+- Вместо React Flow рендерится `MobileRouteList.tsx`: main-карточки идут в нормальном document flow с фактической высотой, переезды — между карточками через общий `TransitionChip`; альтернативы и detached — отдельными секциями ниже. `CheckpointCard` переиспользует те же data/callbacks, что desktop-нода.
+- На мобильном нет drag, long-press, свайпов, Handles, reconnect, zoom/minimap; только обычный вертикальный scroll. Клик по неинтерактивной области карточки открывает Inspector bottom sheet, клик по переезду — редактор участка. Нижний padding ленты освобождает место под ActionDock.
+- Desktop `trip.layout`, React Flow drag/drop/reconnect и горизонтальный canvas не меняются. `scrollToCheckpoint` на мобильном использует DOM `scrollIntoView`, на desktop — `setCenter`.
 
 ## Color themes & motion
 - Палитра — CSS-переменные `--color-*` в `src/index.css`; темы — `src/data/colorThemes.ts`; `useColorTheme` пишет `graphite`/`porcelain`/`midnight` в localStorage и обновляет `data-color-theme`, `color-scheme`, theme-color. Переключатель — общий `ThemeSwitcher`.
@@ -42,4 +43,4 @@
 - Канвас-карточки имеют прямые редактируемые поля времени (arrival/departure/event): правка времени тихо пиннит поле (`pinRouteField`/`pinAlternativeRouteField`) и шлёт тост «Время закреплено — маршрут пересчитан» (через `onTimeChange` в `TripCanvas.tsx`); те же callbacks — stay (`onStayChange`), км ноги (`onDistanceChange`, `Route.distanceKm`), заметки (`onNotesChange`).
 - В инспекторе `DateTimeField.jsx` рендерит незапиненные расчётные времена нефокусируемыми чипами `.ozon-time-readonly`: клик → `showConfirm(..., { confirmLabel: 'Закрепить', tone: 'primary' })` → `pinRouteField`.
 - Toggle блокировки всей точки — всегда виден в шапке карточки.
-- Свайпы карточек (touch-only, ≥72px/≤350ms): влево — удалить с undo, вправо — `addAfter`; игнорировать интерактив и заголовок drag-handle.
+- Мобильные свайпы и перемещения отключены вместе с React Flow; удаление доступно видимой кнопкой, добавление — через ActionDock/Inspector.
