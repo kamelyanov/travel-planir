@@ -8,6 +8,7 @@ import { fetchNearestDepartures, getScheduleApiKey, type ScheduleDeparture } fro
 import { useTripStore } from '../../store/useTripStore'
 import { DurationStepper } from '../ui/DurationStepper'
 import { Collapsible } from '../ui/Collapsible'
+import { TimeInput } from '../ui/TimeInput'
 
 export type TransitionLegKind = 'main' | 'alt-entry' | 'alt-internal' | 'alt-exit'
 
@@ -222,11 +223,11 @@ export function TransitionEditor({
           />
           <div>
             <label className="ozon-label" htmlFor="transition-anchor">Время первого отправления</label>
-            <input
+            <TimeInput
               id="transition-anchor"
-              type="time"
               value={fromRoute.scheduleAnchorTime || '00:00'}
-              onChange={(e) => updateLeg({ scheduleAnchorTime: e.target.value })}
+              onValueChange={(value) => updateLeg({ scheduleAnchorTime: value })}
+              placeholder="чч:мм"
               className="ozon-input"
             />
           </div>

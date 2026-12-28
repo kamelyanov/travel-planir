@@ -307,6 +307,79 @@ describe('useTripStore trip management actions', () => {
     expect(currentTrip.alternatives[0].routes).toHaveLength(1)
   })
 
+  it('recalculates preceding routes when finish event time is entered in a forward trip', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '', endTime: '' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 10, {
+        pointType: 'start',
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 60),
+      makeRoute('finish', 0, { pointType: 'finish', travelDuration: 0, acceptedLatenessMinutes: 15 }),
+    ], 'forward')
+    const trip = createDefaultTrip({ id: 'finish-time-trip', calcDirection: 'forward', routes })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+
+    const initialSummary = getTripSummary({ routes })
+    expect(initialSummary.endTime).toBe('11:40')
+
+    const result = useTripStore.getState().changeRouteTime(trip.id, 'finish', 'eventTime', '12:00')
+    const updatedTrip = useTripStore.getState().getActiveTrip()
+    const byId = Object.fromEntries(updatedTrip.routes.map((route) => [route.id, route]))
+
+    expect(result.switchedTo).toBe('backward')
+    expect(updatedTrip.calcDirection).toBe('backward')
+    expect(byId.start.dates.endTime).toBe('10:20')
+    expect(byId.a.dates.startTime).toBe('10:40')
+    expect(byId.a.dates.endTime).toBe('11:40')
+    expect(byId.finish.dates.startTime).toBe('12:00')
+    expect(byId.finish.eventTime).toBe('12:00')
+    expect(byId.finish.acceptedLatenessMinutes).toBe(0)
+  })
+
+  it('switches to backward when finish time is entered even if the start departure is pinned', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '', endTime: '' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 0, {
+        pointType: 'start',
+        isLocked: true,
+        fixedField: ['departure'],
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 60),
+      makeRoute('finish', 0, { pointType: 'finish', travelDuration: 0 }),
+    ], 'forward')
+    const trip = createDefaultTrip({ id: 'pinned-start-trip', calcDirection: 'forward', routes })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+
+    const result = useTripStore.getState().changeRouteTime(trip.id, 'finish', 'eventTime', '12:00')
+    const updatedTrip = useTripStore.getState().getActiveTrip()
+    const byId = Object.fromEntries(updatedTrip.routes.map((route) => [route.id, route]))
+
+    expect(result.switchedTo).toBe('backward')
+    expect(updatedTrip.calcDirection).toBe('backward')
+    expect(byId.start.dates.endTime).toBe('10:00')
+    expect(byId.a.dates.endTime).toBe('11:40')
+    expect(byId.finish.dates.startTime).toBe('12:00')
+    expect(getTimeConflicts(updatedTrip.routes)).toEqual([])
+  })
+
   it('applies a conflict resolution plan that shifts the schedule and leaves protected stays untouched', () => {
     const date = '2026-12-28'
     const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({

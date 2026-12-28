@@ -110,6 +110,13 @@ export type RouteUpdates = Partial<Omit<Route, 'id'>> & {
   destination?: RouteDestination
 }
 
+export type RouteTimeField = 'startTime' | 'endTime' | 'eventTime'
+
+export interface RouteTimeChangeResult {
+  pinned: boolean
+  switchedTo: CalcDirection | null
+}
+
 export type TripDraft = Partial<Omit<Trip, 'routes'>> & { routes?: Route[] }
 
 export interface TripTemplate {

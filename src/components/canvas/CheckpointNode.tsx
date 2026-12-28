@@ -9,6 +9,7 @@ import type { ChecklistItem } from '../../types'
 import type { CheckpointNodeData, CheckpointNodeType } from '../../types/canvas'
 import { Collapsible } from '../ui/Collapsible'
 import { DurationStepper } from '../ui/DurationStepper'
+import { TimeInput } from '../ui/TimeInput'
 import {
   formatDuration,
   formatShortDate,
@@ -391,11 +392,11 @@ function CheckpointCardComponent({ data, selected = false, isMobileList = false 
             <div className="text-[11px] font-medium text-ink-muted">
               {`Прибытие${arrivalDateLabel ? ` · ${arrivalDateLabel}` : ''}`}
             </div>
-            <input
-              type="time"
+            <TimeInput
               value={route.dates.startTime}
-              onChange={(event) => onTimeChange?.(route.id, 'startTime', event.target.value)}
-              className="nodrag nopan min-h-11 bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] text-ink tnum focus:outline-none"
+              onValueChange={(value) => onTimeChange?.(route.id, 'startTime', value)}
+              placeholder="--:--"
+              className="nodrag nopan min-h-11 w-[5.2em] bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] text-ink tnum focus:outline-none"
               aria-label="Время прибытия"
             />
           </div>
@@ -518,11 +519,11 @@ function CheckpointCardComponent({ data, selected = false, isMobileList = false 
               ? `${stayDuration > 0 ? 'Сборы · выход' : 'Выход'}${departureDateLabel ? ` · ${departureDateLabel}` : ''}`
               : `${isFinish ? 'Событие' : 'Отправление'}${isFinish ? (eventDateLabel ? ` · ${eventDateLabel}` : '') : (departureDateLabel ? ` · ${departureDateLabel}` : '')}`}
           </div>
-          <input
-            type="time"
+          <TimeInput
             value={isFinish ? route.eventTime : (isStart ? route.dates.endTime || route.dates.startTime : route.dates.endTime)}
-            onChange={(event) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', event.target.value)}
-            className={`nodrag nopan min-h-11 bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] tnum focus:outline-none ${isFinish ? 'text-positive' : 'text-ink'}`}
+            onValueChange={(value) => onTimeChange?.(route.id, isFinish ? 'eventTime' : 'endTime', value)}
+            placeholder="--:--"
+            className={`nodrag nopan min-h-11 w-[5.2em] bg-transparent text-right text-[22px] font-semibold leading-tight tracking-[-0.04em] tnum focus:outline-none ${isFinish ? 'text-positive' : 'text-ink'}`}
             aria-label={isFinish ? 'Время события' : isStart ? 'Время выхода' : 'Время отправления'}
           />
         </div>

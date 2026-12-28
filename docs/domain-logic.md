@@ -1,7 +1,7 @@
 # Domain Logic (читать при задачах на расчёты времени, каскады, конфликты, расписания)
 
 ## Направление расчёта
-- Поездка хранит `calcDirection` (`'forward'`/`'backward'`), видимого переключателя нет. Направление выводится автоматически из того, где в карточке введено время (`handleCardTimeChange` в `TripCanvas.tsx`): время на финише (arrival/event) → `'backward'`, на старте → `'forward'`, и только если на противоположном конце нет закреплённого времени (locked/pinned или `eventTime`).
+- Поездка хранит `calcDirection` (`'forward'`/`'backward'`), видимого переключателя нет. Направление выводится автоматически при вводе времени через единый store action `changeRouteTime` (его используют и карточка, и инспектор/`CheckpointEditor`): время на финише (arrival/event) → `'backward'` и пересчёт всех предыдущих точек от финиша (даже если старт/промежуточные закреплены — их fixedField соблюдаются при пересчёте); время на старте → `'forward'`, если финиш не закреплён явным `eventTime`/locked-якорем. Ручной `updateRoute` без `changeRouteTime` направление не меняет.
 - Правка участка каскадирует только в активном направлении: `cascadeRecalculate` / `cascadeRecalculateBackward`; полный пересчёт от якоря — `recalculateRoutes(routes, direction)`. Шаблоны/демо задают `calcDirection` явно.
 
 ## Fixed fields

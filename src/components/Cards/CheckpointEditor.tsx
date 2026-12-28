@@ -52,6 +52,7 @@ export function CheckpointEditor({
   const { showAlert, showConfirm, showToast } = useModalStore()
   const {
     updateRoute,
+    changeRouteTime,
     deleteRoute,
     toggleRouteLock,
     pinRouteField,
@@ -119,8 +120,13 @@ export function CheckpointEditor({
     update(route.id, { dates: { ...route.dates, [field]: value } })
   }
 
-  const updateEventPart = (field: 'eventDate' | 'eventTime', value: string) => {
-    update(route.id, { [field]: value, acceptedLatenessMinutes: 0 })
+  const updateEventDate = (value: string) => {
+    update(route.id, { eventDate: value, acceptedLatenessMinutes: 0 })
+  }
+
+  const updateEventTime = (value: string) => {
+    const result = changeRouteTime(tripId, route.id, 'eventTime', value)
+    if (result.switchedTo === 'backward') showToast('Время считается от финиша')
   }
 
   const requestPin = (field: FixedField, fieldLabel: string) => {
@@ -140,7 +146,7 @@ export function CheckpointEditor({
     const preview = previewRouteUpdate(routes, routeIndex, updates, direction)
     const conflict = getRouteTimeConflict(preview, routeIndex)
     const commit = () => {
-      update(route.id, updates)
+      changeRouteTime(tripId, route.id, field, value)
       showToast('Время закреплено — маршрут пересчитан')
     }
     if (!conflict) {
@@ -384,8 +390,8 @@ export function CheckpointEditor({
             label="Время события"
             dateValue={route.eventDate || route.dates.startDate}
             timeValue={route.eventTime}
-            onDateChange={(value) => updateEventPart('eventDate', value)}
-            onTimeChange={(value) => updateEventPart('eventTime', value)}
+            onDateChange={(value) => updateEventDate(value)}
+            onTimeChange={(value) => updateEventTime(value)}
             timeError={eventTimeError}
             errorMessage={eventTimeError ? 'Укажите время события, чтобы рассчитать маршрут в режиме «К прибытию».' : ''}
           />

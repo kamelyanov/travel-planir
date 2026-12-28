@@ -42,6 +42,8 @@ import type {
   Route,
   RouteAlternative,
   RouteDraft,
+  RouteTimeChangeResult,
+  RouteTimeField,
   RouteUpdatePosition,
   RouteUpdates,
   Trip,
@@ -178,6 +180,12 @@ export interface TripStore {
   shiftTrip: (tripId: string, offsetMinutes: number) => void
   acceptFinishLateness: (tripId: string, minutes?: number) => void
   addRoute: (tripId: string, routeData?: RouteDraft, refRouteId?: string | null, position?: RouteUpdatePosition) => Route | null
+  changeRouteTime: (
+    tripId: string,
+    routeId: string,
+    field: RouteTimeField,
+    value: string
+  ) => RouteTimeChangeResult
   updateRoute: (tripId: string, routeId: string, updates: RouteUpdates) => void
   updateRouteStays: (tripId: string, stays: Array<{ routeId: string; stayDuration: number }>) => void
   deleteRoute: (tripId: string, routeId: string) => void
@@ -726,6 +734,95 @@ export const useTripStore = create<TripStore>((set, get) => ({
     const updatedTrips = updateActiveTrip(trips, tripId, (t) => syncTripAlternatives({ ...t, routes: updatedRoutes }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
     return newRoute
+  },
+
+  changeRouteTime: (tripId, routeId, field, value) => {
+    const { trips, activeTripId } = get()
+    const result: RouteTimeChangeResult = { pinned: false, switchedTo: null }
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => {
+      const direction = trip.calcDirection || 'forward'
+      const ownerAlternative = trip.alternatives?.find((alternative) =>
+        alternative.routes.some((route) => route.id === routeId)
+      )
+      const mainIndex = ownerAlternative ? -1 : trip.routes.findIndex((route) => route.id === routeId)
+      const detachedRoute = !ownerAlternative && mainIndex < 0
+        ? trip.detachedRoutes?.find((route) => route.id === routeId)
+        : undefined
+      const targetRoute = mainIndex >= 0
+        ? trip.routes[mainIndex]
+        : detachedRoute || ownerAlternative?.routes.find((route) => route.id === routeId)
+      if (!targetRoute) return trip
+
+      const pinField: FixedField | null = field === 'startTime' ? 'arrival' : field === 'endTime' ? 'departure' : null
+      const shouldPin = Boolean(pinField && value)
+      result.pinned = shouldPin
+
+      const isMainRoute = !ownerAlternative && mainIndex >= 0
+      const isLastMainRoute = isMainRoute && mainIndex === trip.routes.length - 1
+      const isFirstMainRoute = isMainRoute && mainIndex === 0
+      const finishRoute = trip.routes[trip.routes.length - 1]
+      const finishAnchored = Boolean(finishRoute) && (
+        finishRoute.id === routeId
+          ? Boolean(value) && field !== 'endTime'
+          : Boolean(finishRoute.eventTime)
+            || Boolean(finishRoute.isLocked)
+            || (finishRoute.fixedField || []).includes('arrival')
+      )
+      const switchToBackward = direction === 'forward'
+        && isLastMainRoute
+        && field !== 'endTime'
+        && Boolean(value)
+      const switchToForward = direction === 'backward'
+        && isFirstMainRoute
+        && field !== 'eventTime'
+        && Boolean(value)
+        && !finishAnchored
+      const nextDirection: CalcDirection = switchToBackward ? 'backward' : switchToForward ? 'forward' : direction
+      result.switchedTo = nextDirection === direction ? null : nextDirection
+
+      const pinRoute = (route: Route): Route => shouldPin && pinField
+        ? {
+            ...route,
+            isLocked: true,
+            fixedField: [...new Set<FixedField>([...(route.fixedField || []), pinField])],
+          }
+        : route
+      const timeUpdates: RouteUpdates = normalizeRouteUpdates(
+        field === 'eventTime'
+          ? { eventTime: value, acceptedLatenessMinutes: 0 }
+          : { dates: { ...targetRoute.dates, [field]: value } }
+      )
+
+      if (ownerAlternative) {
+        const alternatives = (trip.alternatives || []).map((alternative) => {
+          if (alternative.id !== ownerAlternative.id) return alternative
+          return {
+            ...alternative,
+            routes: alternative.routes.map((route) => route.id === routeId
+              ? applyRouteUpdates(pinRoute(route), timeUpdates)
+              : route
+            ),
+          }
+        })
+        return syncTripAlternatives({ ...trip, alternatives })
+      }
+
+      if (detachedRoute) {
+        return {
+          ...trip,
+          detachedRoutes: trip.detachedRoutes?.map((route) => route.id === routeId
+            ? applyRouteUpdates(pinRoute(route), timeUpdates)
+            : route
+          ),
+        }
+      }
+
+      const pinnedRoutes = trip.routes.map((route) => route.id === routeId ? pinRoute(route) : route)
+      const routes = previewRouteUpdate(pinnedRoutes, mainIndex, timeUpdates, nextDirection)
+      return syncTripAlternatives({ ...trip, calcDirection: nextDirection, routes })
+    })
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+    return result
   },
 
   updateRoute: (tripId, routeId, updates) => {

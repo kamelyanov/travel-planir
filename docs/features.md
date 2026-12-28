@@ -2,7 +2,7 @@
 
 ## Shared UI building blocks
 - `src/components/ui/DurationStepper.jsx` — единый stepper для минутных stay/travel/headway/buffer форм.
-- `src/components/ui/DateTimeField.jsx` — единый ввод date+time; `src/components/ui/Collapsible.jsx` — раскрывающиеся панели карточек.
+- `src/components/ui/DateTimeField.tsx` — единый ввод date+time; `src/components/ui/TimeInput.tsx` + `src/lib/timeInput.ts` — свободный ввод времени: `7 50`, `750`, `7:50`, `7.50`, `7-50` нормализуются в `HH:mm` на blur/Enter, невалидное возвращается к прежнему значению. Использовать `TimeInput` вместо нативного `<input type="time">`. `src/components/ui/Collapsible.tsx` — раскрывающиеся панели карточек.
 - Dropdown-меню — паттерн ref + mousedown-outside-close (см. `App.jsx` и `TripSummaryCard.jsx` «Ещё»); при третьем инстансе выносить в shared `useClickOutside`.
 
 ## Trip factories & templates

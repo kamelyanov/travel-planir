@@ -1,5 +1,6 @@
 import { Pin } from 'lucide-react'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
+import { TimeInput } from './TimeInput'
 
 interface DateTimeFieldProps {
   label?: string
@@ -38,10 +39,10 @@ export function DateTimeField({
           aria-label={label ? `${label}: дата` : 'Дата'}
         />
         {timeEditable ? (
-          <input
-            type="time"
+          <TimeInput
             value={timeValue || ''}
-            onChange={(e) => onTimeChange(e.target.value)}
+            onValueChange={onTimeChange}
+            placeholder="чч:мм"
             className={`ozon-input min-w-0 px-2 font-semibold ${timeError ? 'border-danger ring-2 ring-danger/25' : ''} ${isFlashing ? 'animate-flash-value' : ''}`}
             aria-label={label ? `${label}: время` : 'Время'}
             aria-invalid={timeError || undefined}

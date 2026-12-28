@@ -112,11 +112,9 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const updateTripLayout = useTripStore((state) => state.updateTripLayout)
   const updateAlternativeLayout = useTripStore((state) => state.updateAlternativeLayout)
   const connectRoutes = useTripStore((state) => state.connectRoutes)
-  const setTripDirection = useTripStore((state) => state.setTripDirection)
   const insertRouteOnEdge = useTripStore((state) => state.insertRouteOnEdge)
   const updateRoute = useTripStore((state) => state.updateRoute)
-  const pinRouteField = useTripStore((state) => state.pinRouteField)
-  const pinAlternativeRouteField = useTripStore((state) => state.pinAlternativeRouteField)
+  const changeRouteTime = useTripStore((state) => state.changeRouteTime)
   const toggleRouteLock = useTripStore((state) => state.toggleRouteLock)
   const updateAlternativeRoute = useTripStore((state) => state.updateAlternativeRoute)
   const toggleAlternativeRouteLock = useTripStore((state) => state.toggleAlternativeRouteLock)
@@ -407,49 +405,14 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     field: 'startTime' | 'endTime' | 'eventTime',
     value: string
   ) => {
-    const ownerAlternative = trip.alternatives?.find((alternative) =>
-      alternative.routes.some((route) => route.id === routeId)
-    )
-    const pinField = field === 'startTime' ? 'arrival' : field === 'endTime' ? 'departure' : null
-    // Direction is derived from where the user enters time: no visible mode switch.
-    // The edited route itself never counts as an anchor for the opposite decision.
-    const isLastMainRoute = !ownerAlternative && routes[routes.length - 1]?.id === routeId
-    const isFirstMainRoute = !ownerAlternative && routes[0]?.id === routeId
-    const otherAnchor = routes.some((item) => item.id !== routeId && (
-      Boolean(item.isLocked)
-      || (item.fixedField || []).some((itemField) => itemField === 'arrival' || itemField === 'departure')
-    ))
-    const finishRoute = routes[routes.length - 1]
-    const finishAnchored = Boolean(finishRoute) && (
-      finishRoute.id === routeId
-        ? Boolean(value) && field !== 'endTime'
-        : Boolean(finishRoute.eventTime)
-          || Boolean(finishRoute.isLocked)
-          || (finishRoute.fixedField || []).includes('arrival')
-    )
-    const switchToBackward = direction === 'forward' && isLastMainRoute && field !== 'endTime' && Boolean(value) && !otherAnchor
-    const switchToForward = direction === 'backward' && isFirstMainRoute && field !== 'eventTime' && Boolean(value) && !finishAnchored
-    if (pinField && value) {
-      if (ownerAlternative) pinAlternativeRouteField(trip.id, ownerAlternative.id, routeId, pinField)
-      else pinRouteField(trip.id, routeId, pinField)
-    }
-    if (field === 'eventTime') {
-      updateCardRoute(routeId, { eventTime: value, acceptedLatenessMinutes: 0 })
-    } else {
-      const route = routes.find((item) => item.id === routeId)
-        || detachedRoutes.find((item) => item.id === routeId)
-        || ownerAlternative?.routes.find((item) => item.id === routeId)
-      if (route) updateCardRoute(routeId, { dates: { ...route.dates, [field]: value } })
-    }
-    if (pinField && value) showToast('Время закреплено — маршрут пересчитан')
-    if (switchToBackward) {
-      setTripDirection(trip.id, 'backward')
+    const result = changeRouteTime(trip.id, routeId, field, value)
+    if (result.pinned) showToast('Время закреплено — маршрут пересчитан')
+    if (result.switchedTo === 'backward') {
       showToast('Время считается от финиша')
-    } else if (switchToForward) {
-      setTripDirection(trip.id, 'forward')
+    } else if (result.switchedTo === 'forward') {
       showToast('Время считается от старта')
     }
-  }, [direction, trip.id, trip.alternatives, routes, detachedRoutes, pinRouteField, pinAlternativeRouteField, updateCardRoute, showToast, setTripDirection])
+  }, [changeRouteTime, trip.id, showToast])
 
   const handleCardStayChange = useCallback((routeId: string, minutes: number) => {
     updateCardRoute(routeId, { stayDuration: Math.max(0, Math.round(minutes) || 0) })
