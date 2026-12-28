@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'travel-planner-v48'
+const CACHE_VERSION = 'travel-planner-v49'
 const APP_SHELL = [
   '/travel-planir/',
   '/travel-planir/index.html',

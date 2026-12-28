@@ -17,9 +17,18 @@ import {
   recalculateRoutes,
   shiftTripSchedule,
   snapToSchedule,
+  splitTravelDuration,
 } from './timeUtils'
 
 describe('timeUtils scheduling and cascades', () => {
+  it('splits travel duration into integer legs without losing minutes', () => {
+    expect(splitTravelDuration(90)).toEqual([45, 45])
+    expect(splitTravelDuration(95)).toEqual([47, 48])
+    expect(splitTravelDuration(1)).toEqual([0, 1])
+    expect(splitTravelDuration(0)).toEqual([0, 0])
+    expect(splitTravelDuration(undefined)).toEqual([0, 0])
+  })
+
   it('calculates backward deadline route with preparation, buffer and 20-min headway', () => {
     const trip = instantiateTemplate('arrive-by', { isDemo: true })
     const summary = getTripSummary(trip)

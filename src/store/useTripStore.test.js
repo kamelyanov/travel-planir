@@ -183,6 +183,104 @@ describe('useTripStore trip management actions', () => {
     expect(store().getActiveTrip().detachedRoutes.map((route) => route.id)).toEqual([station.id])
   })
 
+  it('preserves total travel time when inserting a point between existing cards', () => {
+    const date = '2026-12-28'
+    const start = createDefaultRoute({
+      id: 'start',
+      destination: { name: 'start' },
+      pointType: 'start',
+      stayDuration: 0,
+      travelDuration: 90,
+      dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+    })
+    const finish = createDefaultRoute({
+      id: 'finish',
+      destination: { name: 'finish' },
+      pointType: 'finish',
+      stayDuration: 0,
+      travelDuration: 0,
+      dates: { startDate: date, endDate: date, startTime: '11:30', endTime: '11:30' },
+    })
+    const trip = createDefaultTrip({
+      id: 'split-duration-trip',
+      calcDirection: 'forward',
+      routes: recalculateRoutes([start, finish], 'forward'),
+    })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+
+    const created = useTripStore.getState().addRoute(
+      trip.id,
+      { destination: { name: 'middle' }, stayDuration: 0 },
+      finish.id,
+      'before'
+    )
+    const updated = useTripStore.getState().getActiveTrip()
+    const [updatedStart, middle, updatedFinish] = updated.routes
+
+    expect(updated.routes.map((route) => route.id)).toEqual([start.id, created.id, finish.id])
+    expect(updatedStart.travelDuration).toBe(45)
+    expect(middle.travelDuration).toBe(45)
+    expect(updatedStart.travelDuration + middle.travelDuration).toBe(90)
+    expect(updatedFinish.id).toBe(finish.id)
+    expect(getTripSummary(updated).travelMinutes).toBe(90)
+    expect(updatedFinish.dates.startTime).toBe('11:30')
+  })
+
+  it('splits the edge travel time when a card is dropped between two cards', () => {
+    const date = '2026-12-28'
+    const start = createDefaultRoute({
+      id: 'start',
+      destination: { name: 'start' },
+      pointType: 'start',
+      stayDuration: 0,
+      travelDuration: 95,
+      dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+    })
+    const finish = createDefaultRoute({
+      id: 'finish',
+      destination: { name: 'finish' },
+      pointType: 'finish',
+      stayDuration: 0,
+      travelDuration: 0,
+      dates: { startDate: date, endDate: date, startTime: '11:35', endTime: '11:35' },
+    })
+    const trip = createDefaultTrip({
+      id: 'split-edge-trip',
+      calcDirection: 'backward',
+      routes: recalculateRoutes([start, finish], 'backward'),
+    })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+
+    const created = useTripStore.getState().addRoute(trip.id, {
+      destination: { name: 'middle' },
+      stayDuration: 0,
+    })
+    useTripStore.getState().insertRouteOnEdge(trip.id, created.id, start.id, finish.id, { x: 480, y: 240 })
+    const updated = useTripStore.getState().getActiveTrip()
+    const [updatedStart, middle] = updated.routes
+
+    expect(updated.calcDirection).toBe('backward')
+    expect(updated.routes.map((route) => route.id)).toEqual([start.id, created.id, finish.id])
+    expect(updatedStart.travelDuration).toBe(47)
+    expect(middle.travelDuration).toBe(48)
+    expect(updatedStart.travelDuration + middle.travelDuration).toBe(95)
+    expect(getTripSummary(updated).travelMinutes).toBe(95)
+  })
+
+  it('does not split the edge travel time again when reinserting a card into the same place', () => {
+    const trip = useTripStore.getState().createTripFromTemplate('depart-at')
+    const [start, station, finish] = trip.routes
+    const originalStartTravel = start.travelDuration
+    const originalStationTravel = station.travelDuration
+
+    useTripStore.getState().insertRouteOnEdge(trip.id, station.id, start.id, finish.id, { x: 96, y: 300 })
+    const updated = useTripStore.getState().getActiveTrip()
+
+    expect(updated.routes.map((route) => route.id)).toEqual([start.id, station.id, finish.id])
+    expect(updated.routes[0].travelDuration).toBe(originalStartTravel)
+    expect(updated.routes[1].travelDuration).toBe(originalStationTravel)
+  })
+
   it('inserts main and detached cards onto an edge and recalculates the schedule', () => {
     const trip = useTripStore.getState().createTripFromTemplate('depart-at')
     const [start, station, finish] = trip.routes

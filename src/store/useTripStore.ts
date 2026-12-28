@@ -18,10 +18,12 @@ import {
   shiftTripSchedule,
   applyAcceptedLateness,
   getTimeConflicts,
+  getTravelDurationMinutes,
   applyRouteUpdates,
   previewRouteUpdate,
   normalizeTravelDuration,
   normalizeMinutes,
+  splitTravelDuration,
 } from '../utils/timeUtils'
 import {
   buildAlternativeChain,
@@ -704,10 +706,22 @@ export const useTripStore = create<TripStore>((set, get) => ({
     if (refRoute) {
       const refIndex = trip.routes.findIndex((r) => r.id === refRouteId)
       const insertIndex = position === 'before' ? refIndex : refIndex + 1
+      const predecessor = trip.routes[insertIndex - 1]
+      const successor = trip.routes[insertIndex]
+      const routesWithSplit = predecessor && successor
+        ? (() => {
+            const [firstLeg, secondLeg] = splitTravelDuration(getTravelDurationMinutes(predecessor))
+            newRoute.travelDuration = secondLeg
+            return trip.routes.map((route) => route.id === predecessor.id
+              ? { ...route, travelDuration: firstLeg }
+              : route
+            )
+          })()
+        : trip.routes
       updatedRoutes = [
-        ...trip.routes.slice(0, insertIndex),
+        ...routesWithSplit.slice(0, insertIndex),
         newRoute,
-        ...trip.routes.slice(insertIndex),
+        ...routesWithSplit.slice(insertIndex),
       ]
       updatedRoutes = trip.calcDirection === 'backward'
         ? cascadeRecalculateBackward(updatedRoutes, Math.min(insertIndex + 1, updatedRoutes.length - 1))
@@ -1099,9 +1113,22 @@ export const useTripStore = create<TripStore>((set, get) => ({
     const targetIndex = remainingRoutes.findIndex((route) => route.id === targetId)
     if (sourceIndex < 0 || targetIndex !== sourceIndex + 1) return
 
+    const originalSourceIndex = trip.routes.findIndex((route) => route.id === sourceId)
+    const originalTargetIndex = trip.routes.findIndex((route) => route.id === targetId)
+    const originalRouteIndex = trip.routes.findIndex((route) => route.id === routeId)
+    const reinsertingSameEdge = originalRouteIndex === originalSourceIndex + 1
+      && originalTargetIndex === originalRouteIndex + 1
+    const sourceRoute = remainingRoutes[sourceIndex]
+    let splitSource = sourceRoute
+    let insertedRoute = movingRoute
+    if (!reinsertingSameEdge) {
+      const [firstLeg, secondLeg] = splitTravelDuration(getTravelDurationMinutes(sourceRoute))
+      splitSource = { ...sourceRoute, travelDuration: firstLeg }
+      insertedRoute = { ...movingRoute, travelDuration: secondLeg }
+    }
     const nextRoutes = normalizeMainPointTypes([
-      ...remainingRoutes.slice(0, targetIndex),
-      movingRoute,
+      ...remainingRoutes.slice(0, targetIndex).map((route) => route.id === sourceId ? splitSource : route),
+      insertedRoute,
       ...remainingRoutes.slice(targetIndex),
     ])
     const updatedTrips = updateActiveTrip(trips, tripId, (current) => syncTripAlternatives({

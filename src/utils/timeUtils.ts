@@ -93,6 +93,12 @@ export function getTravelDurationMinutes(route?: RouteLike | null): number {
   return normalizeTravelDuration(route?.travelDuration)
 }
 
+export function splitTravelDuration(total: unknown): [number, number] {
+  const normalized = normalizeMinutes(total, 0)
+  const first = Math.floor(normalized / 2)
+  return [first, normalized - first]
+}
+
 export function getHeadwayMinutes(route?: RouteLike | null): number {
   return normalizeMinutes(route?.headwayMinutes, 0)
 }
