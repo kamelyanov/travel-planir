@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { AlarmClock, Check, Minus, Moon, PiggyBank, Plus } from 'lucide-react'
-import type { Route } from '../../types'
-import { formatDuration } from '../../utils/timeUtils'
+import type { CalcDirection, Route } from '../../types'
+import { formatDuration, recalculateRoutes } from '../../utils/timeUtils'
 import {
   buildTimeDistributor,
+  getScheduleDeficitMinutes,
   previewStays,
   splitEvenly,
   type DistributorMode,
@@ -19,26 +20,56 @@ interface TimeDistributorProps {
   targetMinutes: number
   /** Surplus: current desired buffer before the event. */
   bufferMinutes?: number
+  /** Preview dialogs can open with a proportional proposal. */
+  distributeEvenlyOnMount?: boolean
+  /** Conflict source: its own stay must not be used as a donor. */
+  excludeRouteId?: string
+  /** Enables honest post-recalculation checks and pin-aware donor caps. */
+  direction?: CalcDirection
   onApplied?: () => void
 }
 
-export function TimeDistributor({ tripId, routes, mode, targetMinutes, bufferMinutes = 0, onApplied }: TimeDistributorProps) {
-  const [allocations, setAllocations] = useState<Record<string, number>>({})
+export function TimeDistributor({
+  tripId,
+  routes,
+  mode,
+  targetMinutes,
+  bufferMinutes = 0,
+  distributeEvenlyOnMount = false,
+  excludeRouteId,
+  direction,
+  onApplied,
+}: TimeDistributorProps) {
+  const plan = useMemo(
+    () => buildTimeDistributor(routes, mode, targetMinutes, {
+      excludeRouteIds: excludeRouteId ? [excludeRouteId] : undefined,
+      direction,
+    }),
+    [routes, mode, targetMinutes, excludeRouteId, direction]
+  )
+  const [allocations, setAllocations] = useState<Record<string, number>>(() => (
+    distributeEvenlyOnMount && plan ? splitEvenly(plan.rows, plan.targetMinutes) : {}
+  ))
   const [spentOnBuffer, setSpentOnBuffer] = useState(0)
   const updateRouteStays = useTripStore((state) => state.updateRouteStays)
   const shiftTrip = useTripStore((state) => state.shiftTrip)
   const updateRoute = useTripStore((state) => state.updateRoute)
+  const undo = useTripStore((state) => state.undo)
   const showToast = useModalStore((state) => state.showToast)
-
-  const plan = useMemo(
-    () => buildTimeDistributor(routes, mode, targetMinutes),
-    [routes, mode, targetMinutes]
-  )
 
   const allocatedTotal = Object.values(allocations).reduce((sum, value) => sum + value, 0)
   const remaining = plan ? Math.max(0, plan.targetMinutes - allocatedTotal - spentOnBuffer) : 0
   const progress = plan ? Math.min(100, Math.round(((allocatedTotal + spentOnBuffer) / plan.targetMinutes) * 100)) : 0
   const preview = useMemo(() => (plan ? previewStays(plan, allocations) : []), [plan, allocations])
+  const actualRemaining = useMemo(() => {
+    if (mode !== 'deficit' || !direction || preview.length === 0) return null
+    const nextRoutes = routes.map((route) => {
+      const row = preview.find((item) => item.routeId === route.id)
+      return row ? { ...route, stayDuration: row.to } : route
+    })
+    return getScheduleDeficitMinutes(recalculateRoutes(nextRoutes, direction))
+  }, [mode, direction, preview, routes])
+  const remainingAfterApply = actualRemaining ?? remaining
 
   if (!plan || plan.rows.length === 0) return null
 
@@ -55,7 +86,7 @@ export function TimeDistributor({ tripId, routes, mode, targetMinutes, bufferMin
   }
 
   const handleEven = () => {
-    setAllocations(splitEvenly(plan.rows, remaining))
+    setAllocations(splitEvenly(plan.rows, plan.targetMinutes))
     setSpentOnBuffer(0)
   }
 
@@ -68,8 +99,12 @@ export function TimeDistributor({ tripId, routes, mode, targetMinutes, bufferMin
     }
     showToast(
       mode === 'deficit'
-        ? `Собрано ${formatDuration(allocatedTotal)} — маршрут пересчитан`
-        : `Раздано ${formatDuration(allocatedTotal + spentOnBuffer)} — время пошло в дело`
+        ? remainingAfterApply > 0
+          ? `Собрано ${formatDuration(allocatedTotal)} · осталось ${formatDuration(remainingAfterApply)}`
+          : `Собрано ${formatDuration(allocatedTotal)} — маршрут пересчитан`
+        : `Раздано ${formatDuration(allocatedTotal + spentOnBuffer)} — время пошло в дело`,
+      { label: 'Отменить', onClick: undo },
+      6000
     )
     onApplied?.()
   }
@@ -185,6 +220,12 @@ export function TimeDistributor({ tripId, routes, mode, targetMinutes, bufferMin
         </div>
       )}
 
+      {mode === 'deficit' && allocatedTotal > 0 && remainingAfterApply > 0 && (
+        <p className="mt-2.5 rounded-lg border border-warning/25 bg-warning-soft px-2.5 py-2 text-[11px] leading-relaxed text-warning" role="status">
+          После применения всё ещё будет не хватать {formatDuration(remainingAfterApply)}. Можно сохранить частичный результат или изменить раздачу вручную.
+        </p>
+      )}
+
       <div className="mt-2.5 flex gap-2">
         <button
           type="button"
@@ -201,7 +242,7 @@ export function TimeDistributor({ tripId, routes, mode, targetMinutes, bufferMin
           className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-2.5 text-[11px] font-semibold text-white hover:bg-accent-hover disabled:opacity-40 transition-colors"
         >
           <Check size={12} />
-          {mode === 'deficit' ? `Собрать ${formatDuration(allocatedTotal)}` : `Раздать ${formatDuration(allocatedTotal + spentOnBuffer)}`}
+          {mode === 'deficit' ? `Применить · ${formatDuration(allocatedTotal)}` : `Раздать ${formatDuration(allocatedTotal + spentOnBuffer)}`}
         </button>
       </div>
       {mode === 'deficit' && (

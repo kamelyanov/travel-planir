@@ -62,6 +62,8 @@ import { CheckpointNode } from './CheckpointNode'
 import { TransitionEdge } from './TransitionEdge'
 import { CanvasHud } from './CanvasHud'
 import { MobileRouteList } from './MobileRouteList'
+import { TimeDistributorDialog } from '../Cards/TimeDistributorDialog'
+import { getScheduleDeficitMinutes } from '../../lib/timeDistributor'
 
 const nodeTypes = { checkpoint: CheckpointNode } as unknown as NodeTypes
 const edgeTypes = { transition: TransitionEdge } as unknown as EdgeTypes
@@ -105,6 +107,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
   const [showMinimap, setShowMinimap] = useState(false)
   const [multiIds, setMultiIds] = useState<string[]>([])
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'route' | 'edge'; id: string } | null>(null)
+  const [distributor, setDistributor] = useState<{ routeId: string; targetMinutes: number } | null>(null)
 
   const updateTripLayout = useTripStore((state) => state.updateTripLayout)
   const updateAlternativeLayout = useTripStore((state) => state.updateAlternativeLayout)
@@ -146,6 +149,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     mobileDragRef.current = null
     setMultiIds([])
     setContextMenu(null)
+    setDistributor(null)
   }, [trip.id])
 
   useEffect(() => {
@@ -360,6 +364,18 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     onSelectionChange({ kind: 'route', id: routeId })
   }, [onSelectionChange])
 
+  const closeDistributor = useCallback(() => setDistributor(null), [])
+
+  const openResolver = useCallback((routeId: string) => {
+    if (!routes.some((route) => route.id === routeId)) return
+    const targetMinutes = getScheduleDeficitMinutes(routes)
+    if (targetMinutes <= 0) {
+      openEditor(routeId)
+      return
+    }
+    setDistributor({ routeId, targetMinutes })
+  }, [routes, openEditor])
+
   const handleTrimSelf = useCallback((routeId: string) => {
     const index = routes.findIndex((route) => route.id === routeId)
     const insight = insights[index]
@@ -418,7 +434,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
       else pinRouteField(trip.id, routeId, pinField)
     }
     if (field === 'eventTime') {
-      updateCardRoute(routeId, { eventTime: value })
+      updateCardRoute(routeId, { eventTime: value, acceptedLatenessMinutes: 0 })
     } else {
       const route = routes.find((item) => item.id === routeId)
         || detachedRoutes.find((item) => item.id === routeId)
@@ -521,6 +537,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
             if (created) onSelectionChange({ kind: 'route', id: created.id })
           },
           onOpenEditor: openEditor,
+          onResolveConflict: openResolver,
           onTrimSelf: handleTrimSelf,
           onTimeChange: handleCardTimeChange,
           onStayChange: handleCardStayChange,
@@ -652,6 +669,7 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     handleDeleteRoute,
     insertion,
     openEditor,
+    openResolver,
     handleTrimSelf,
     onSelectionChange,
     trip.id,
@@ -1157,6 +1175,10 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
     showToast,
   ])
 
+  const distributorRoute = distributor
+    ? routes.find((route) => route.id === distributor.routeId) || null
+    : null
+
   return (
     <div className="relative h-full w-full" onDragOver={handleDragOver} onDrop={handleDrop}>
       {isMobile ? (
@@ -1267,6 +1289,23 @@ export function TripCanvas({ trip, now, selection, sidePanelOpen, onSelectionCha
           y={contextMenu.y}
           items={contextMenuItems}
           onClose={closeContextMenu}
+        />
+      )}
+      {distributor && distributorRoute && (
+        <TimeDistributorDialog
+          key={`${distributor.routeId}:${distributor.targetMinutes}`}
+          tripId={trip.id}
+          routes={routes}
+          direction={direction}
+          targetMinutes={distributor.targetMinutes}
+          sourceRouteId={distributor.routeId}
+          sourceRouteName={distributorRoute.destination.name || 'Без названия'}
+          onClose={closeDistributor}
+          onOpenEditor={() => {
+            const routeId = distributor.routeId
+            closeDistributor()
+            openEditor(routeId)
+          }}
         />
       )}
     </div>

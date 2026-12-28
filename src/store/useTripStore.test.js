@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getRouteTimeConflict, getTripSummary } from '../utils/timeUtils'
+import { getRouteTimeConflict, getTimeConflicts, getTripSummary, recalculateRoutes } from '../utils/timeUtils'
 import { resolveAlternatives } from '../lib/alternatives'
+import { createDefaultRoute, createDefaultTrip } from '../lib/tripFactory'
+import { buildTimeDistributor, getScheduleDeficitMinutes, previewStays, splitEvenly } from '../lib/timeDistributor'
 
 function createLocalStorageMock() {
   const store = new Map()
@@ -303,5 +305,144 @@ describe('useTripStore trip management actions', () => {
     expect(currentTrip.alternatives[0].id).toBe(alternative.id)
     expect(currentTrip.alternatives[0].forkRouteId).toBe(station.id)
     expect(currentTrip.alternatives[0].routes).toHaveLength(1)
+  })
+
+  it('applies a conflict resolution plan that shifts the schedule and leaves protected stays untouched', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '00:00', endTime: '00:00' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 0, {
+        pointType: 'start',
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 60),
+      makeRoute('locked', 30, { isLocked: true }),
+      makeRoute('source', 60),
+      makeRoute('finish', 45, {
+        pointType: 'finish',
+        travelDuration: 0,
+        eventDate: date,
+        eventTime: '13:40',
+      }),
+    ], 'forward')
+    const trip = createDefaultTrip({ id: 'conflict-trip', calcDirection: 'forward', routes })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+    const deficit = getScheduleDeficitMinutes(routes)
+    const plan = buildTimeDistributor(routes, 'deficit', deficit, {
+      excludeRouteIds: ['source'],
+      direction: 'forward',
+    })
+    expect(plan.rows.map((row) => row.routeId)).toEqual(['a'])
+
+    const preview = previewStays(plan, splitEvenly(plan.rows, deficit))
+    useTripStore.getState().updateRouteStays(
+      trip.id,
+      preview.map((row) => ({ routeId: row.routeId, stayDuration: row.to }))
+    )
+    const updated = useTripStore.getState().getActiveTrip().routes
+    const byId = Object.fromEntries(updated.map((route) => [route.id, route]))
+    const summary = getTripSummary({ routes: updated })
+
+    expect(byId.a.stayDuration).toBe(50)
+    expect(byId.source.stayDuration).toBe(60)
+    expect(byId.locked.stayDuration).toBe(30)
+    expect(byId.start.stayDuration).toBe(0)
+    expect(byId.finish.stayDuration).toBe(45)
+    expect(summary.endTime).toBe('13:40')
+    expect(summary.actualArrivalBufferMinutes).toBe(0)
+    expect(getScheduleDeficitMinutes(updated)).toBe(0)
+    expect(getTimeConflicts(updated)).toEqual([])
+  })
+
+  it('keeps the remaining deficit visible after a partial stay reduction', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '00:00', endTime: '00:00' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 0, {
+        pointType: 'start',
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 35),
+      makeRoute('source', 60),
+      makeRoute('finish', 45, {
+        pointType: 'finish',
+        travelDuration: 0,
+        eventDate: date,
+        eventTime: '12:25',
+      }),
+    ], 'forward')
+    const trip = createDefaultTrip({ id: 'partial-trip', calcDirection: 'forward', routes })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+    const plan = buildTimeDistributor(routes, 'deficit', getScheduleDeficitMinutes(routes), {
+      excludeRouteIds: ['source'],
+      direction: 'forward',
+    })
+    expect(plan.rows[0].availableMinutes).toBe(5)
+
+    const preview = previewStays(plan, splitEvenly(plan.rows, 10))
+    useTripStore.getState().updateRouteStays(
+      trip.id,
+      preview.map((row) => ({ routeId: row.routeId, stayDuration: row.to }))
+    )
+    const updated = useTripStore.getState().getActiveTrip().routes
+    const finish = updated[updated.length - 1]
+
+    expect(updated.find((route) => route.id === 'a').stayDuration).toBe(30)
+    expect(updated.find((route) => route.id === 'source').stayDuration).toBe(60)
+    expect(finish.dates.startTime).toBe('12:30')
+    expect(getScheduleDeficitMinutes(updated)).toBe(5)
+    expect(getTripSummary({ routes: updated }).actualArrivalBufferMinutes).toBe(-5)
+  })
+
+  it('accepts finish lateness without moving the event time and keeps the negative actual buffer', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '00:00', endTime: '00:00' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 0, {
+        pointType: 'start',
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 60),
+      makeRoute('source', 60),
+      makeRoute('finish', 45, {
+        pointType: 'finish',
+        travelDuration: 0,
+        eventDate: date,
+        eventTime: '12:50',
+      }),
+    ], 'forward')
+    const trip = createDefaultTrip({ id: 'accept-trip', calcDirection: 'forward', routes })
+    useTripStore.setState({ trips: [trip], activeTripId: trip.id })
+
+    useTripStore.getState().acceptFinishLateness(trip.id, 10)
+    const updated = useTripStore.getState().getActiveTrip().routes
+    const finish = updated[updated.length - 1]
+
+    expect(finish.eventTime).toBe('12:50')
+    expect(finish.acceptedLatenessMinutes).toBe(10)
+    expect(finish.dates.startTime).toBe('13:00')
+    expect(getTripSummary({ routes: updated }).actualArrivalBufferMinutes).toBe(-10)
+    expect(getTimeConflicts(updated)).toEqual([])
   })
 })

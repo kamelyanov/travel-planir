@@ -120,7 +120,7 @@ export function CheckpointEditor({
   }
 
   const updateEventPart = (field: 'eventDate' | 'eventTime', value: string) => {
-    update(route.id, { [field]: value })
+    update(route.id, { [field]: value, acceptedLatenessMinutes: 0 })
   }
 
   const requestPin = (field: FixedField, fieldLabel: string) => {

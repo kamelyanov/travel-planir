@@ -28,6 +28,8 @@ export interface CheckpointNodeData extends Record<string, unknown> {
   onDelete?: (routeId: string) => void
   onInsertAfter?: (routeId: string) => void
   onOpenEditor?: (routeId: string) => void
+  onResolveConflict?: (routeId: string) => void
+  onDistribute?: (routeId: string) => void
   onTrimSelf?: (routeId: string) => void
   onTimeChange?: (routeId: string, field: 'startTime' | 'endTime' | 'eventTime', value: string) => void
   onStayChange?: (routeId: string, minutes: number) => void

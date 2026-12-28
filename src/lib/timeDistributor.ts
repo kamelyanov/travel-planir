@@ -1,5 +1,5 @@
-import type { Route, RouteTimingInsightOrNull } from '../types'
-import { getRouteTimingInsights } from '../utils/timeUtils'
+import type { CalcDirection, Route, RouteTimingInsightOrNull } from '../types'
+import { getRouteTimeConflict, getRouteTimingInsights, recalculateRoutes } from '../utils/timeUtils'
 
 export type DistributorMode = 'deficit' | 'surplus'
 
@@ -24,27 +24,62 @@ export interface DistributorPlan {
 
 const MIN_STAY_MINUTES = 20
 
+export interface BuildTimeDistributorOptions {
+  excludeRouteIds?: string[]
+  direction?: CalcDirection
+}
+
 function isStayEditable(route: Route): boolean {
   return route.pointType === 'normal' && !route.isLocked && !route.isOvernight
+}
+
+/** Largest deadline or local timing shortfall currently unresolved by the route. */
+export function getScheduleDeficitMinutes(routes: Route[]): number {
+  let deficit = 0
+  const insights = getRouteTimingInsights(routes)
+  insights.forEach((insight) => {
+    if (insight?.hasConflict && insight.slackMinutes < 0) {
+      deficit = Math.max(deficit, -insight.slackMinutes)
+    }
+  })
+  routes.forEach((_, index) => {
+    const conflict = getRouteTimeConflict(routes, index)
+    if (conflict) deficit = Math.max(deficit, conflict.deficitMinutes)
+  })
+  return deficit
 }
 
 export function buildTimeDistributor(
   routes: Route[],
   mode: DistributorMode,
-  targetMinutes: number
+  targetMinutes: number,
+  options: BuildTimeDistributorOptions = {}
 ): DistributorPlan | null {
   const insights: RouteTimingInsightOrNull[] = getRouteTimingInsights(routes)
   const target = Math.max(0, Math.round(targetMinutes))
   if (target === 0) return null
+  const excluded = new Set(options.excludeRouteIds || [])
 
   if (mode === 'deficit') {
+    const baselineDeficit = options.direction ? getScheduleDeficitMinutes(routes) : 0
     const rows: DistributorRow[] = routes
       .map((route, index) => {
         const stay = Math.max(0, Number(route.stayDuration) || 0)
-        if (!isStayEditable(route) || stay <= 0) return null
+        if (excluded.has(route.id) || !isStayEditable(route) || stay <= 0) return null
         const maxStay = insights[index]?.maxStayMinutes ?? stay
-        const available = Math.max(0, Math.min(stay, maxStay) - MIN_STAY_MINUTES)
+        let available = Math.max(0, Math.min(stay, maxStay) - MIN_STAY_MINUTES)
         if (available <= 0) return null
+        if (options.direction) {
+          // A pinned departure can isolate earlier stops from the finish deadline.
+          // Only count minutes that the real recalculation turns into deficit relief.
+          const reducedStay = stay - available
+          const simulated = routes.map((item) => item.id === route.id
+            ? { ...item, stayDuration: reducedStay }
+            : item)
+          const afterDeficit = getScheduleDeficitMinutes(recalculateRoutes(simulated, options.direction))
+          available = Math.min(available, Math.max(0, baselineDeficit - afterDeficit))
+          if (available <= 0) return null
+        }
         return {
           routeId: route.id,
           routeName: route.destination?.name || `Точка ${index + 1}`,

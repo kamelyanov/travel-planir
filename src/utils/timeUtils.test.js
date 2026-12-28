@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultRoute, instantiateTemplate } from '../lib/tripFactory'
 import {
+  applyAcceptedLateness,
   applyRouteUpdates,
   calculateStayDuration,
   createDateTime,
+  getActualArrivalBufferMinutes,
   getRouteFeasibility,
   getRouteTimeConflict,
   getRouteTimingInsights,
+  getTimeConflicts,
   getTripSummary,
   hasEventTimeError,
   normalizeTravelDuration,
@@ -240,6 +243,44 @@ describe('free time before an event', () => {
       : route
     )
     expect(getTripSummary({ ...trip, routes: lateRoutes }).actualArrivalBufferMinutes).toBe(-10)
+  })
+
+  it('accepts finish lateness while preserving event time and the negative actual buffer', () => {
+    const date = '2026-12-28'
+    const makeRoute = (id, stayDuration, extra = {}) => createDefaultRoute({
+      id,
+      destination: { name: id },
+      stayDuration,
+      travelDuration: 20,
+      dates: { startDate: date, endDate: date, startTime: '00:00', endTime: '00:00' },
+      ...extra,
+    })
+    const routes = recalculateRoutes([
+      makeRoute('start', 0, {
+        pointType: 'start',
+        dates: { startDate: date, endDate: date, startTime: '10:00', endTime: '10:00' },
+      }),
+      makeRoute('a', 60),
+      makeRoute('source', 60),
+      makeRoute('finish', 45, {
+        pointType: 'finish',
+        travelDuration: 0,
+        eventDate: date,
+        eventTime: '12:50',
+      }),
+    ], 'forward')
+    expect(getTimeConflicts(routes).length).toBeGreaterThan(0)
+
+    const accepted = applyAcceptedLateness(routes, 'forward')
+    const finish = accepted[accepted.length - 1]
+
+    expect(finish.eventTime).toBe('12:50')
+    expect(finish.acceptedLatenessMinutes).toBe(10)
+    expect(finish.dates.startTime).toBe('13:00')
+    expect(getActualArrivalBufferMinutes(finish)).toBe(-10)
+    expect(getTripSummary({ routes: accepted }).actualArrivalBufferMinutes).toBe(-10)
+    expect(getTimeConflicts(accepted)).toEqual([])
+    expect(getRouteFeasibility(accepted, { direction: 'forward' }).hasConflict).toBe(false)
   })
 
   it('keeps a signed 45-minute deficit when pinned departure precedes a stop stay', () => {

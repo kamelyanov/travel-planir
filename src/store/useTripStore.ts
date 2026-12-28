@@ -16,6 +16,7 @@ import {
   cascadeRecalculateBackward,
   recalculateRoutes,
   shiftTripSchedule,
+  applyAcceptedLateness,
   getTimeConflicts,
   applyRouteUpdates,
   previewRouteUpdate,
@@ -175,6 +176,7 @@ export interface TripStore {
   setTripDirection: (tripId: string, direction: CalcDirection) => void
   recalculateTrip: (tripId: string) => void
   shiftTrip: (tripId: string, offsetMinutes: number) => void
+  acceptFinishLateness: (tripId: string, minutes?: number) => void
   addRoute: (tripId: string, routeData?: RouteDraft, refRouteId?: string | null, position?: RouteUpdatePosition) => Route | null
   updateRoute: (tripId: string, routeId: string, updates: RouteUpdates) => void
   updateRouteStays: (tripId: string, stays: Array<{ routeId: string; stayDuration: number }>) => void
@@ -651,6 +653,15 @@ export const useTripStore = create<TripStore>((set, get) => ({
     const updatedTrips = updateActiveTrip(trips, tripId, (trip) => syncTripAlternatives({
       ...trip,
       routes: shiftTripSchedule(trip.routes, offsetMinutes, trip.calcDirection || 'forward'),
+    }))
+    set({ ...persistTrips(updatedTrips, activeTripId) })
+  },
+
+  acceptFinishLateness: (tripId, minutes = 0) => {
+    const { trips, activeTripId } = get()
+    const updatedTrips = updateActiveTrip(trips, tripId, (trip) => syncTripAlternatives({
+      ...trip,
+      routes: applyAcceptedLateness(trip.routes, trip.calcDirection || 'forward', minutes),
     }))
     set({ ...persistTrips(updatedTrips, activeTripId) })
   },

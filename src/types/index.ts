@@ -40,6 +40,8 @@ export interface Route {
   preEventBufferMinutes: number
   eventDate: string
   eventTime: string
+  /** Minutes after the event the user explicitly agreed to arrive late. */
+  acceptedLatenessMinutes?: number
   stayDuration: number
   cost: number
   notes: string

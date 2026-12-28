@@ -43,6 +43,8 @@ function CheckpointCardComponent({ data, selected = false, isMobileList = false 
     onDelete,
     onInsertAfter,
     onOpenEditor,
+    onResolveConflict,
+    onDistribute,
     onTrimSelf,
     onTimeChange,
     onStayChange,
@@ -529,31 +531,48 @@ function CheckpointCardComponent({ data, selected = false, isMobileList = false 
           <div className="nodrag nopan mt-2.5 flex w-full items-center gap-1.5 rounded-lg bg-danger-soft border border-danger/50 px-2 py-1.5">
             <TriangleAlert size={11} className="flex-shrink-0 text-rose-300" />
             <span className="truncate flex-1 text-[10px] font-semibold text-rose-300">{conflictShort}</span>
-            {onTrimSelf && (
+            {onResolveConflict ? (
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation()
-                  onTrimSelf(route.id)
+                  onResolveConflict(route.id)
                 }}
                 className="flex-shrink-0 rounded-md bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-rose-500 transition-colors"
-                title="Урезать пребывание в этой точке до максимально возможного"
+                title="Принять опоздание или сократить пребывание в других точках"
               >
                 исправить
               </button>
-            )}
-            {onOpenEditor && (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOpenEditor(route.id)
-                }}
-                className="flex-shrink-0 rounded-md px-1.5 py-1 text-[10px] font-semibold text-rose-300 underline underline-offset-2 hover:bg-danger/15 transition-colors"
-                title="Выбрать, у каких точек взять недостающее время"
-              >
-                распределить
-              </button>
+            ) : (
+              <>
+                {onTrimSelf && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onTrimSelf(route.id)
+                    }}
+                    className="flex-shrink-0 rounded-md bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-rose-500 transition-colors"
+                    title="Урезать пребывание в этой точке до максимально возможного"
+                  >
+                    исправить
+                  </button>
+                )}
+                {(onDistribute || onOpenEditor) && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (onDistribute) onDistribute(route.id)
+                      else onOpenEditor?.(route.id)
+                    }}
+                    className="flex-shrink-0 rounded-md px-1.5 py-1 text-[10px] font-semibold text-rose-300 underline underline-offset-2 hover:bg-danger/15 transition-colors"
+                    title="Предпросмотреть, у каких точек взять недостающее время"
+                  >
+                    распределить
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}

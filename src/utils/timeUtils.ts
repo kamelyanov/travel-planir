@@ -105,6 +105,10 @@ export function getPreEventBufferMinutes(route?: RouteLike | null): number {
   return normalizeMinutes(route?.preEventBufferMinutes, 0)
 }
 
+export function getAcceptedLatenessMinutes(route?: RouteLike | null): number {
+  return normalizeMinutes(route?.acceptedLatenessMinutes, 0)
+}
+
 export function getRouteStart(route?: RouteLike | null): Date | null {
   return createDateTime(route?.dates?.startDate, route?.dates?.startTime)
 }
@@ -257,7 +261,10 @@ function getFixedDeadline(route: Route): Date | null {
   const start = getRouteStart(route)
   const end = getRouteEnd(route)
   const event = getEventDateTime(route)
-  if (event) return event
+  if (event) {
+    const accepted = getAcceptedLatenessMinutes(route)
+    return accepted > 0 ? addMinutes(event, accepted) : event
+  }
   if (route.fixedField?.includes('departure') && end) {
     return addMinutes(end, -(route.stayDuration || 0))
   }
@@ -587,7 +594,10 @@ export function recalculateRoutes(routes: Route[], direction: CalcDirection = 'f
     }))
     const anchor = anchored[lastIndex]
     const event = getEventDateTime(anchor)
-    const target = event || getRouteStart(anchor)
+    const accepted = getAcceptedLatenessMinutes(anchor)
+    const target = event
+      ? (accepted > 0 ? addMinutes(event, accepted) : event)
+      : getRouteStart(anchor)
 
     if (target) {
       setRouteDateTime(anchor, 'start', target)
@@ -598,6 +608,30 @@ export function recalculateRoutes(routes: Route[], direction: CalcDirection = 'f
   }
 
   return cascadeRecalculate(routes, 0)
+}
+
+/**
+ * Recalculates the route and records an explicit accepted lateness at the finish.
+ * The event time itself is preserved, so the actual arrival buffer stays negative
+ * and visible after the deadline conflict is acknowledged.
+ */
+export function applyAcceptedLateness(
+  routes: Route[],
+  direction: CalcDirection = 'forward',
+  requestedMinutes = 0
+): Route[] {
+  if (routes.length === 0) return routes
+  const recalculated = recalculateRoutes(routes, direction)
+  const lastIndex = recalculated.length - 1
+  const last = recalculated[lastIndex]
+  if (!last || last.pointType !== 'finish' || !getEventDateTime(last)) return recalculated
+
+  const actualLate = Math.max(0, -(getActualArrivalBufferMinutes(last) ?? 0))
+  const accepted = Math.max(actualLate, normalizeMinutes(requestedMinutes, 0))
+  const withAccepted = recalculated.map((route, index) => index === lastIndex
+    ? { ...route, acceptedLatenessMinutes: accepted }
+    : route)
+  return recalculateRoutes(withAccepted, direction)
 }
 
 export function previewRouteUpdate(routes: Route[], changedIndex: number, updates: RouteUpdates, direction: CalcDirection = 'forward'): Route[] {
